@@ -1,6 +1,6 @@
 """Phase 4 deterministic orchestrator and autonomy policy engine."""
 
-from .engine import OrchestratorEngine, OrchestratorResult
+from .engine import ApprovalDecisionResult, OrchestratorEngine, OrchestratorResult
 from .policy import (
     AutonomyPolicyEngine,
     PolicyContext,
@@ -11,6 +11,7 @@ from .policy import (
 )
 
 __all__ = [
+    "ApprovalDecisionResult",
     "AutonomyPolicyEngine",
     "OrchestratorEngine",
     "OrchestratorResult",

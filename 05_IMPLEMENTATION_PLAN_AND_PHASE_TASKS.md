@@ -202,9 +202,9 @@ Eliminate false positives, prioritize findings by business impact, pause risky o
    - Computes and exposes `/api/metrics`: `precision`, `recall`, `f0_5`, `duplicate_rate_before_after`, `mean_time_to_verify_seconds`, `scope_violations`, `inventory_counts`, `llm_tokens_used`.
 
 ### Phase 5 Tasks
-- [ ] Implement `verifier.py`, `triage.py`, `reporter.py`, `retest.py`, and `evaluator.py`.
-- [ ] Wire Human-in-the-Loop `PENDING_APPROVAL` pause/resume APIs into `engine.py`.
-- [ ] Write `tests/test_verify_report_retest.py` covering dedup, severity ranking, human approval pause/resume, and `OPEN -> VERIFIED_FIXED` after `/admin/simulate-patch`.
+- [x] Implement `verifier.py`, `triage.py`, `reporter.py`, `retest.py`, and `evaluator.py`.
+- [x] Wire Human-in-the-Loop `PENDING_APPROVAL` pause/resume APIs into `engine.py`.
+- [x] Write `tests/test_verify_report_retest.py` covering dedup, severity ranking, human approval pause/resume, and `OPEN -> VERIFIED_FIXED` after `/admin/simulate-patch`.
 
 ### Phase 5 Gate Test
 `pytest tests/test_verify_report_retest.py -v` -> **100% pass**.

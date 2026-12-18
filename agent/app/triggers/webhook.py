@@ -9,7 +9,10 @@ from pydantic import BaseModel, Field
 
 from agent.app.graph.models import ChangeDelta, parameterize_path
 from agent.app.graph.store import KnowledgeGraphStore
+from agent.app.pipeline.events import event_bus
+from agent.app.pipeline.retest import AutoRetestRunner
 from agent.app.safety.http_client import SafeHttpClient
+from agent.app.safety.vault import CredentialVault
 
 from .watchers import BundleWatcher
 
@@ -84,15 +87,62 @@ _default_service = ChangeTriggerService()
 
 @router.post("/webhook/deploy", response_model=ChangeDelta)
 async def webhook_deploy(payload: DeployWebhookPayload) -> ChangeDelta:
-    """Receive a CI/CD deploy webhook and compute the ChangeDelta."""
+    """Receive a CI/CD deploy webhook, compute ChangeDelta, and auto-retest OPEN findings."""
     store = KnowledgeGraphStore()
+    vault = CredentialVault.from_env()
     try:
-        async with SafeHttpClient() as client:
-            return await _default_service.process_deploy(
+        async with SafeHttpClient(vault=vault) as client:
+            delta = await _default_service.process_deploy(
                 payload,
                 client,
                 store,
                 run_id=f"deploy_{payload.deploy_id}",
             )
+            target_url = (
+                payload.target_url
+                or os.getenv("TARGET_BASE_URL", "http://localhost:8001")
+            ).rstrip("/")
+            changed_routes = sorted(
+                set(delta.added_routes) | set(delta.modified_routes)
+            )
+            event_bus.publish(
+                {
+                    "type": "deploy_received",
+                    "deploy_id": payload.deploy_id,
+                    "added_routes": delta.added_routes,
+                    "modified_routes": delta.modified_routes,
+                }
+            )
+            try:
+                runner = AutoRetestRunner(
+                    store,
+                    client,
+                    vault,
+                    target_url,
+                    run_id=f"retest_{payload.deploy_id}",
+                )
+                report = await runner.retest_all_open(
+                    changed_routes=changed_routes or None,
+                    run_id=f"retest_{payload.deploy_id}",
+                )
+                event_bus.publish(
+                    {
+                        "type": "retest_completed",
+                        "deploy_id": payload.deploy_id,
+                        "total_checked": report.total_checked,
+                        "verified_fixed": report.verified_fixed,
+                        "still_open": report.still_open,
+                        "reopened": report.reopened,
+                    }
+                )
+            except Exception as exc:  # pragma: no cover - webhook stays responsive
+                event_bus.publish(
+                    {
+                        "type": "retest_error",
+                        "deploy_id": payload.deploy_id,
+                        "error": str(exc),
+                    }
+                )
+            return delta
     finally:
         store.close()
