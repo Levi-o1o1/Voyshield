@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+
+# Local data & env
+.env
+data/
+*.db
+*.sqlite
+*.jsonl.bak
+
+# Node / Dashboard
+dashboard/node_modules/
+dashboard/dist/

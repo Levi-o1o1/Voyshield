@@ -8,8 +8,8 @@
 
 ## High-Level Progress Tracker
 
-- [ ] **Phase 0:** Workspace Scaffolding, Docker Base & Mock B2B Travel Target (`VoyageMock`)
-- [ ] **Phase 1:** Inline Safety Layer (`SafeHttpClient`), Credential Vault, PII Redactor & Immutable Audit Log
+- [x] **Phase 0:** Workspace Scaffolding, Docker Base & Mock B2B Travel Target (`VoyageMock`)
+- [x] **Phase 1:** Inline Safety Layer (`SafeHttpClient`), Credential Vault, PII Redactor & Immutable Audit Log
 - [ ] **Phase 2:** Change Triggers, Multi-Role Recon Agent, Knowledge Graph & OpenAPI 3.0 Generator
 - [ ] **Phase 3:** API Inventory & Zombie / Shadow Classifier (+ Zombie Inheritance)
 - [ ] **Phase 4:** Deterministic Policy Engine + Tier 0 & Tier 2 Attack Planners / Executors
@@ -21,21 +21,21 @@
 ## Detailed Top-Level Phase & Test Gates
 
 ### Phase 0 — Workspace Scaffolding, Docker Base & Mock Travel Target
-- [ ] Initialize Python backend (`agent/`), React/Vite frontend (`dashboard/`), mock travel app (`mock_target/`), and shared `tests/` structure.
-- [ ] Create `.env.example`, `pyproject.toml` / `requirements.txt`, Dockerfiles, and base `docker-compose.yml`.
-- [ ] Build `VoyageMock` B2B travel target with 2 agencies (`Agency A`, `Agency B`), multiple roles (`sub_agent`, `agency_admin`, `platform_admin`), core flows (`search -> hold -> quote -> pay -> book -> cancel -> refund`), and **9+ planted vulnerabilities** (BOLA, BFLA, fare tampering, skip-pay, double refund, negative qty, JWT flaw, SSRF, PII leak, zombie `/v1/`, shadow `/internal/debug`).
-- [ ] Add a deploy/patch simulator endpoint or feature-flag toggle in `VoyageMock` (so live deploys & bug fixes can be simulated during tests and demos).
-- [ ] Generate realistic 30–90 day synthetic gateway access logs + sample HAR/JS bundles for `VoyageMock`.
-- [ ] **Gate Test 0:** `pytest tests/test_mock_target.py` passes; `VoyageMock` runs and serves normal booking flows cleanly.
+- [x] Initialize Python backend (`agent/`), React/Vite frontend (`dashboard/`), mock travel app (`mock_target/`), and shared `tests/` structure.
+- [x] Create `.env.example`, `pyproject.toml` / `requirements.txt`, Dockerfiles, and base `docker-compose.yml`.
+- [x] Build `VoyageMock` B2B travel target with 2 agencies (`Agency A`, `Agency B`), multiple roles (`sub_agent`, `agency_admin`, `platform_admin`), core flows (`search -> hold -> quote -> pay -> book -> cancel -> refund`), and **9+ planted vulnerabilities** (BOLA, BFLA, fare tampering, skip-pay, double refund, negative qty, JWT flaw, SSRF, PII leak, zombie `/v1/`, shadow `/internal/debug`).
+- [x] Add a deploy/patch simulator endpoint or feature-flag toggle in `VoyageMock` (so live deploys & bug fixes can be simulated during tests and demos).
+- [x] Generate realistic 30–90 day synthetic gateway access logs + sample HAR/JS bundles for `VoyageMock`.
+- [x] **Gate Test 0:** `pytest tests/test_mock_target.py` passes; `VoyageMock` runs and serves normal booking flows cleanly.
 
 ### Phase 1 — Hard-Coded Inline Safety Layer & Audit System (CRITICAL — 20% Judging Weight + DQ Prevention)
-- [ ] Implement `SafeHttpClient` (`httpx` wrapper) as the **only** allowed outbound HTTP client across all agents.
-- [ ] Enforce host allowlist + post-DNS-resolution IP validation (block `127.0.0.0/8`, `10.0.0.0/8`, `169.254.169.254`, `172.16.0.0/12`, `192.168.0.0/16`, IPv6 private/link-local unless explicitly allowlisted for local test target).
-- [ ] Disable automatic HTTP redirects (`follow_redirects=False`) and validate redirect targets against allowlist before any manual hop.
-- [ ] Implement Token-Bucket Rate Limiter + Target Health Monitor (auto slow-down on latency spikes / `429` / `5xx`, kill switch on sustained strain).
-- [ ] Implement Credential Vault (loads test tokens without exposing raw secrets to LLM prompts or logs) + PII Redactor (masks passport, card, email, JWTs).
-- [ ] Implement Immutable JSONL Audit Logger (logs every request/response metadata so reviewers can replay agent actions).
-- [ ] **Gate Test 1:** `pytest tests/test_safety_layer.py` passes — proves out-of-scope URLs, DNS-rebinding/private IPs, open redirects, rate-limit bursts, and unredacted PII leaks are **100% blocked**.
+- [x] Implement `SafeHttpClient` (`httpx` wrapper) as the **only** allowed outbound HTTP client across all agents.
+- [x] Enforce host allowlist + post-DNS-resolution IP validation (block `127.0.0.0/8`, `10.0.0.0/8`, `169.254.169.254`, `172.16.0.0/12`, `192.168.0.0/16`, IPv6 private/link-local unless explicitly allowlisted for local test target).
+- [x] Disable automatic HTTP redirects (`follow_redirects=False`) and validate redirect targets against allowlist before any manual hop.
+- [x] Implement Token-Bucket Rate Limiter + Target Health Monitor (auto slow-down on latency spikes / `429` / `5xx`, kill switch on sustained strain).
+- [x] Implement Credential Vault (loads test tokens without exposing raw secrets to LLM prompts or logs) + PII Redactor (masks passport, card, email, JWTs).
+- [x] Implement Immutable JSONL Audit Logger (logs every request/response metadata so reviewers can replay agent actions).
+- [x] **Gate Test 1:** `pytest tests/test_safety_layer.py` passes — proves out-of-scope URLs, DNS-rebinding/private IPs, open redirects, rate-limit bursts, and unredacted PII leaks are **100% blocked**.
 
 ### Phase 2 — Change Triggers, Recon Agent, Knowledge Graph & OpenAPI Export
 - [ ] Implement Change Trigger Service (`/webhook/deploy`, JS bundle hash/diff watcher, new-route log detector) producing a structured `ChangeDelta`.

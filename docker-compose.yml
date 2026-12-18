@@ -1,0 +1,62 @@
+services:
+  mock-travel-app:
+    build:
+      context: .
+      dockerfile: mock_target/Dockerfile
+    container_name: voyage-mock-target
+    ports:
+      - "8001:8001"
+    environment:
+      - AGENT_WEBHOOK_URL=http://agent-api:8000/webhook/deploy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - dast_net
+
+  agent-api:
+    build:
+      context: .
+      dockerfile: agent/Dockerfile
+    container_name: agentic-dast-api
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env.example
+    environment:
+      - TARGET_BASE_URL=http://mock-travel-app:8001
+      - ALLOWED_HOSTS=mock-travel-app,localhost,127.0.0.1
+      - ALLOW_PRIVATE_TARGET_HOSTS=mock-travel-app
+      - GATEWAY_LOGS_PATH=/app/mock_target/sample_logs/gateway_90d.jsonl
+    volumes:
+      - ./data/db:/app/data
+      - ./mock_target/sample_logs:/app/mock_target/sample_logs:ro
+    depends_on:
+      mock-travel-app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - dast_net
+
+  agent-ui:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    container_name: agentic-dast-ui
+    ports:
+      - "3000:3000"
+    depends_on:
+      agent-api:
+        condition: service_healthy
+    networks:
+      - dast_net
+
+networks:
+  dast_net:
+    driver: bridge
