@@ -1,0 +1,9 @@
+[project]
+name = "voyshield"
+version = "0.1.0"
+description = "Voyshield — Agentic Real-Time DAST for VOYAGEHACK 4.0"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

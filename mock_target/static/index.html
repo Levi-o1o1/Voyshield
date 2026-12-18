@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VoyageMock — B2B Travel Agent Portal</title>
+    <style>
+      body { font-family: system-ui, -apple-system, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #111827; background: #f8fafc; }
+      header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #cbd5e1; padding-bottom: 1rem; margin-bottom: 1.5rem; }
+      .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+      .row { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; margin-top: 0.5rem; }
+      input, select, button { padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; }
+      button { background: #0f172a; color: #fff; cursor: pointer; border-color: #0f172a; }
+      button:hover { background: #1e293b; }
+      pre { background: #0f172a; color: #e2e8f0; padding: 0.75rem; border-radius: 6px; overflow-x: auto; font-size: 0.85rem; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1 style="margin: 0;">VoyageMock B2B Portal</h1>
+        <small>Staging Travel Booking &amp; Agency Operations</small>
+      </div>
+      <div id="auth-status">Not logged in</div>
+    </header>
+
+    <section class="card">
+      <h2>1. Agency Login</h2>
+      <div class="row">
+        <input id="email" type="email" value="subagent@agency-a.test" placeholder="Email" />
+        <input id="password" type="password" value="TestPassA1!" placeholder="Password" />
+        <button id="btn-login" type="button">Login</button>
+        <button id="btn-profile" type="button">Load Profile</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2. Flight Search &amp; Hold</h2>
+      <div class="row">
+        <input id="search-query" type="text" value="DEL-DXB" placeholder="Route or airline" />
+        <button id="btn-search" type="button">Search Flights</button>
+        <input id="flight-id" type="text" value="FL-101" placeholder="Flight ID" />
+        <input id="passengers" type="number" value="1" min="-5" max="10" />
+        <button id="btn-hold" type="button">Create Hold</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>3. Book, Pay, Confirm, Cancel &amp; Refund</h2>
+      <div class="row">
+        <input id="hold-id" type="text" placeholder="Hold ID" />
+        <input id="traveller-name" type="text" value="Aarav Sharma" placeholder="Traveller Name" />
+        <input id="passport-no" type="text" value="P-DEMO-1234" placeholder="Passport No" />
+        <button id="btn-book" type="button">Create Booking</button>
+      </div>
+      <div class="row">
+        <input id="booking-id" type="text" placeholder="Booking ID" />
+        <input id="pay-amount" type="number" value="500" step="0.01" placeholder="Amount" />
+        <button id="btn-pay" type="button">Pay</button>
+        <button id="btn-confirm" type="button">Confirm</button>
+        <button id="btn-cancel" type="button">Cancel</button>
+        <button id="btn-refund" type="button">Refund</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>API Response Output</h2>
+      <pre id="output">Ready.</pre>
+    </section>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>

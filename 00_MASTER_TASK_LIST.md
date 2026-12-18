@@ -8,7 +8,7 @@
 
 ## High-Level Progress Tracker
 
-- [ ] **Phase 0:** Workspace Scaffolding, Docker Base & Mock B2B Travel Target (`VoyageMock`)
+- [x] **Phase 0:** Workspace Scaffolding, Docker Base & Mock B2B Travel Target (`VoyageMock`)
 - [ ] **Phase 1:** Inline Safety Layer (`SafeHttpClient`), Credential Vault, PII Redactor & Immutable Audit Log
 - [ ] **Phase 2:** Change Triggers, Multi-Role Recon Agent, Knowledge Graph & OpenAPI 3.0 Generator
 - [ ] **Phase 3:** API Inventory & Zombie / Shadow Classifier (+ Zombie Inheritance)
@@ -21,12 +21,12 @@
 ## Detailed Top-Level Phase & Test Gates
 
 ### Phase 0 — Workspace Scaffolding, Docker Base & Mock Travel Target
-- [ ] Initialize Python backend (`agent/`), React/Vite frontend (`dashboard/`), mock travel app (`mock_target/`), and shared `tests/` structure.
-- [ ] Create `.env.example`, `pyproject.toml` / `requirements.txt`, Dockerfiles, and base `docker-compose.yml`.
-- [ ] Build `VoyageMock` B2B travel target with 2 agencies (`Agency A`, `Agency B`), multiple roles (`sub_agent`, `agency_admin`, `platform_admin`), core flows (`search -> hold -> quote -> pay -> book -> cancel -> refund`), and **9+ planted vulnerabilities** (BOLA, BFLA, fare tampering, skip-pay, double refund, negative qty, JWT flaw, SSRF, PII leak, zombie `/v1/`, shadow `/internal/debug`).
-- [ ] Add a deploy/patch simulator endpoint or feature-flag toggle in `VoyageMock` (so live deploys & bug fixes can be simulated during tests and demos).
-- [ ] Generate realistic 30–90 day synthetic gateway access logs + sample HAR/JS bundles for `VoyageMock`.
-- [ ] **Gate Test 0:** `pytest tests/test_mock_target.py` passes; `VoyageMock` runs and serves normal booking flows cleanly.
+- [x] Initialize Python backend (`agent/`), React/Vite frontend (`dashboard/`), mock travel app (`mock_target/`), and shared `tests/` structure.
+- [x] Create `.env.example`, `pyproject.toml` / `requirements.txt`, Dockerfiles, and base `docker-compose.yml`.
+- [x] Build `VoyageMock` B2B travel target with 2 agencies (`Agency A`, `Agency B`), multiple roles (`sub_agent`, `agency_admin`, `platform_admin`), core flows (`search -> hold -> quote -> pay -> book -> cancel -> refund`), and **9+ planted vulnerabilities** (BOLA, BFLA, fare tampering, skip-pay, double refund, negative qty, JWT flaw, SSRF, PII leak, zombie `/v1/`, shadow `/internal/debug`).
+- [x] Add a deploy/patch simulator endpoint or feature-flag toggle in `VoyageMock` (so live deploys & bug fixes can be simulated during tests and demos).
+- [x] Generate realistic 30–90 day synthetic gateway access logs + sample HAR/JS bundles for `VoyageMock`.
+- [x] **Gate Test 0:** `pytest tests/test_mock_target.py` passes; `VoyageMock` runs and serves normal booking flows cleanly.
 
 ### Phase 1 — Hard-Coded Inline Safety Layer & Audit System (CRITICAL — 20% Judging Weight + DQ Prevention)
 - [ ] Implement `SafeHttpClient` (`httpx` wrapper) as the **only** allowed outbound HTTP client across all agents.

@@ -1,0 +1,19 @@
+{
+  "prefix_owners": {
+    "/v3/auth": "identity-team",
+    "/v3/profile": "identity-team",
+    "/v3/search": "search-inventory-team",
+    "/v3/holds": "booking-core-team",
+    "/v3/quotes": "booking-core-team",
+    "/v3/bookings": "booking-core-team",
+    "/v3/invoices": "billing-team",
+    "/v3/payments": "payments-team",
+    "/v3/coupons": "payments-team",
+    "/v3/admin": "platform-admin-team",
+    "/v3/supplier": "supplier-integrations-team",
+    "/v1/": "legacy-platform-team",
+    "/partner/": "partner-api-team",
+    "/internal/": "platform-ops-team"
+  },
+  "default_owner": "platform-security-triage"
+}

@@ -1,0 +1,17 @@
+{
+  "bola_vuln": true,
+  "bfla_vuln": true,
+  "fare_tamper_vuln": true,
+  "negative_qty_vuln": true,
+  "skip_payment_vuln": true,
+  "double_refund_vuln": true,
+  "jwt_alg_none_vuln": true,
+  "mass_assignment_vuln": true,
+  "sqli_vuln": true,
+  "ssrf_vuln": true,
+  "pii_exposure_vuln": true,
+  "zombie_v1_vuln": true,
+  "shadow_debug_vuln": true,
+  "shadow_partner_vuln": true,
+  "coupon_reuse_vuln": false
+}
