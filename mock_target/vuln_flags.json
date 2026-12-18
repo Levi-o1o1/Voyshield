@@ -1,0 +1,18 @@
+{
+  "bola_bookings": true,
+  "bola_invoices": true,
+  "bfla_admin": true,
+  "fare_tamper": true,
+  "negative_qty": true,
+  "skip_payment": true,
+  "double_refund": true,
+  "jwt_alg_none": true,
+  "mass_assignment": true,
+  "sqli_search": true,
+  "ssrf_preview": true,
+  "excessive_pii": true,
+  "zombie_v1_bola": true,
+  "shadow_unauth": true,
+  "coupon_route_enabled": false,
+  "coupon_reuse": true
+}

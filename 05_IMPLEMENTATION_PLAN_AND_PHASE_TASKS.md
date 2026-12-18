@@ -33,12 +33,12 @@ Stand up a realistic B2B travel staging target (`VoyageMock`) and base repositor
   - 500–1,000 realistic log lines across the past 90 days covering active `/v3/...` routes, shadow `/partner/v2/fare-sync` traffic, and **zero** legitimate traffic on `/v1/bookings/{id}` (zombie).
 
 ### Phase 0 Tasks
-- [ ] Create repo folder layout (`agent/`, `mock_target/`, `dashboard/`, `tests/`, `.env.example`, `docker-compose.yml`).
-- [ ] Implement `VoyageMock` FastAPI app, auth, UI, and all 9 planted bug categories controlled by `vuln_flags.json`.
-- [ ] Implement `/admin/simulate-deploy` and `/admin/simulate-patch` endpoints + JS bundle versioning.
-- [ ] Write generator/fixture for `mock_target/sample_logs/gateway_90d.jsonl` and asset ownership map (`owners.json`).
-- [ ] Create `mock_target/Dockerfile` and `agent/Dockerfile` skeleton.
-- [ ] Write `tests/test_mock_target.py` verifying normal flow (`search -> hold -> pay -> cancel -> refund`) and verifying planted bugs exist when enabled and vanish when patched.
+- [x] Create repo folder layout (`agent/`, `mock_target/`, `dashboard/`, `tests/`, `.env.example`, `docker-compose.yml`).
+- [x] Implement `VoyageMock` FastAPI app, auth, UI, and all 9 planted bug categories controlled by `vuln_flags.json`.
+- [x] Implement `/admin/simulate-deploy` and `/admin/simulate-patch` endpoints + JS bundle versioning.
+- [x] Write generator/fixture for `mock_target/sample_logs/gateway_90d.jsonl` and asset ownership map (`owners.json`).
+- [x] Create `mock_target/Dockerfile` and `agent/Dockerfile` skeleton.
+- [x] Write `tests/test_mock_target.py` verifying normal flow (`search -> hold -> pay -> cancel -> refund`) and verifying planted bugs exist when enabled and vanish when patched.
 
 ### Phase 0 Gate Test
 `pytest tests/test_mock_target.py -v` -> **100% pass**.
@@ -68,9 +68,9 @@ Build the unbypassable safety foundation so **no agent can ever violate scope, c
    - Audit record format: `timestamp, run_id, agent_name, rule_id, method, url, status_code, latency_ms, decision (ALLOWED|BLOCKED_SCOPE|RATE_LIMITED), redacted_req, redacted_resp_preview`.
 
 ### Phase 1 Tasks
-- [ ] Implement `scope.py`, `rate_limiter.py`, `redactor.py`, `audit.py`, `vault.py`, and `http_client.py`.
-- [ ] Add a static CI/test check (`test_no_direct_http_imports`) asserting no recon/inventory/executor/verifier/retest file calls `httpx.get/post/AsyncClient` or `requests` directly.
-- [ ] Write `tests/test_safety_layer.py` testing: out-of-scope domain block, metadata IP `169.254.169.254` block, private IP block, `302 -> evil.com` redirect block, rate-limit throttling, health monitor `SLOW_DOWN`/`STOP` trip, and PII/JWT redaction in `audit_log.jsonl`.
+- [x] Implement `scope.py`, `rate_limiter.py`, `redactor.py`, `audit.py`, `vault.py`, and `http_client.py`.
+- [x] Add a static CI/test check (`test_no_direct_http_imports`) asserting no recon/inventory/executor/verifier/retest file calls `httpx.get/post/AsyncClient` or `requests` directly.
+- [x] Write `tests/test_safety_layer.py` testing: out-of-scope domain block, metadata IP `169.254.169.254` block, private IP block, `302 -> evil.com` redirect block, rate-limit throttling, health monitor `SLOW_DOWN`/`STOP` trip, and PII/JWT redaction in `audit_log.jsonl`.
 
 ### Phase 1 Gate Test
 `pytest tests/test_safety_layer.py -v` -> **100% pass, 0 unredacted leaks, 0 scope bypasses**.

@@ -1,0 +1,22 @@
+{
+  "/v3/auth/login": "identity-platform-team",
+  "/v3/profile": "identity-platform-team",
+  "/v3/search": "flight-search-team",
+  "/v3/holds": "booking-core-team",
+  "/v3/quotes": "pricing-engine-team",
+  "/v3/bookings": "booking-core-team",
+  "/v3/bookings/{id}": "booking-core-team",
+  "/v3/invoices/{id}": "finance-billing-team",
+  "/v3/payments": "payments-gateway-team",
+  "/v3/bookings/{id}/confirm": "booking-core-team",
+  "/v3/bookings/{id}/cancel": "booking-core-team",
+  "/v3/bookings/{id}/refund": "finance-billing-team",
+  "/v3/admin/users/promote": "agency-admin-team",
+  "/v3/admin/commission-override": "revenue-ops-team",
+  "/v3/supplier/callback-preview": "supplier-connectivity-team",
+  "/v3/supplier/preview": "supplier-connectivity-team",
+  "/v3/coupons/redeem": "promotions-team",
+  "/v1/bookings/{id}": "legacy-booking-team",
+  "/internal/debug/bookings-dump": "platform-sre-team",
+  "/partner/v2/fare-sync": "partner-integrations-team"
+}
