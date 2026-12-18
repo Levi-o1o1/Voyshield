@@ -13,7 +13,7 @@
 - [ ] **Phase 2:** Change Triggers, Multi-Role Recon Agent, Knowledge Graph & OpenAPI 3.0 Generator
 - [ ] **Phase 3:** API Inventory & Zombie / Shadow Classifier (+ Zombie Inheritance)
 - [ ] **Phase 4:** Deterministic Policy Engine + Tier 0 & Tier 2 Attack Planners / Executors
-- [ ] **Phase 5:** Verifier, Triage / Business Severity, Reporter, Human-in-the-Loop Gate & Auto-Retest Loop
+- [x] **Phase 5:** Verifier, Triage / Business Severity, Reporter, Human-in-the-Loop Gate & Auto-Retest Loop
 - [ ] **Phase 6:** Live Dashboard UI, Full Docker Compose E2E Validation & Final Acceptance Audit
 
 ---
@@ -62,12 +62,12 @@
 - [ ] **Gate Test 4:** `pytest tests/test_executors.py` passes — catches planted access-control, auth, injection/SSRF, and business-logic flaws with `0` safety violations.
 
 ### Phase 5 — Verifier, Triage, Reporter, Human-in-the-Loop & Auto-Retest
-- [ ] Implement **Verifier** ("No replay, no finding"): cleanly replays every candidate hit to confirm reproducibility with minimal evidence (single canary record, no bulk dump).
-- [ ] Implement **Triage & Deduplicator**: merges duplicate hits by `(endpoint_template, vuln_class, root_param)` and scores **Business Severity** (Bookings / Payments / Credit / PII / Supplier Access).
-- [ ] Implement **Reporter**: creates ticket-ready output (JSON, Markdown, optional Jira/Webhook adapter) with curl PoC, invariant violated, impact, owner, and suggested fix.
-- [ ] Implement **Human-in-the-Loop Gate**: pauses first-time payment-path attacks and low-confidence high-severity findings in `PENDING_APPROVAL` state until approved/rejected via API/UI.
-- [ ] Implement **Auto-Retest Loop**: on new deploy webhook, immediately retests open findings first and transitions fixed findings `OPEN -> VERIFIED_FIXED` (or reopens on regression).
-- [ ] **Gate Test 5:** `pytest tests/test_verify_report_retest.py` passes — verifies deduplication, human approval pause/resume, ticket generation, and automatic `OPEN -> VERIFIED_FIXED` closure after patching a bug in `VoyageMock`.
+- [x] Implement **Verifier** ("No replay, no finding"): cleanly replays every candidate hit to confirm reproducibility with minimal evidence (single canary record, no bulk dump).
+- [x] Implement **Triage & Deduplicator**: merges duplicate hits by `(endpoint_template, vuln_class, root_param)` and scores **Business Severity** (Bookings / Payments / Credit / PII / Supplier Access).
+- [x] Implement **Reporter**: creates ticket-ready output (JSON, Markdown, optional Jira/Webhook adapter) with curl PoC, invariant violated, impact, owner, and suggested fix.
+- [x] Implement **Human-in-the-Loop Gate**: pauses first-time payment-path attacks and low-confidence high-severity findings in `PENDING_APPROVAL` state until approved/rejected via API/UI.
+- [x] Implement **Auto-Retest Loop**: on new deploy webhook, immediately retests open findings first and transitions fixed findings `OPEN -> VERIFIED_FIXED` (or reopens on regression).
+- [x] **Gate Test 5:** `pytest tests/test_verify_report_retest.py` passes — verifies deduplication, human approval pause/resume, ticket generation, and automatic `OPEN -> VERIFIED_FIXED` closure after patching a bug in `VoyageMock`.
 
 ### Phase 6 — Live Dashboard UI, Docker Compose Integration & Final Acceptance Audit
 - [ ] Build Live Dashboard UI showing:

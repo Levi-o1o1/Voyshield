@@ -14,6 +14,7 @@ from agent.app.graph.models import (
     CandidateHit,
     EndpointNode,
     parameterize_path,
+    utc_now_iso,
 )
 from agent.app.graph.store import KnowledgeGraphStore
 from agent.app.planners.tier0_rules import Tier0RulePlanner, Tier0Task
@@ -47,6 +48,15 @@ class OrchestratorResult(BaseModel):
     scope_violations: int = 0
     delta_routes: list[str] = Field(default_factory=list)
     elapsed_seconds: float = 0.0
+
+
+class ApprovalDecisionResult(BaseModel):
+    """Outcome of applying a human approve/reject decision to a paused action."""
+
+    approval: ApprovalRequest
+    executed: bool = False
+    hits: list[CandidateHit] = Field(default_factory=list)
+    reason: str = ""
 
 
 class OrchestratorEngine:
@@ -150,9 +160,14 @@ class OrchestratorEngine:
                     endpoint_id=task.endpoint_id,
                     description=evaluation.reason,
                     payload={
+                        "kind": "tier0",
+                        "executor_name": task.executor_name,
+                        "attack_type": task.attack_type,
                         "rule_id": task.rule_id,
                         "path_template": task.path_template,
                         "method": task.method,
+                        "params": task.params,
+                        "confidence": task.confidence,
                     },
                 )
                 continue
@@ -193,10 +208,15 @@ class OrchestratorEngine:
                     endpoint_id=plan.endpoint_id,
                     description=evaluation.reason,
                     payload={
+                        "kind": "tier2",
+                        "mutation_type": plan.mutation_type,
+                        "flow_name": plan.flow_name,
                         "rule_id": plan.rule_id,
                         "path_template": plan.path_template,
                         "method": plan.method,
                         "invariants": plan.invariants,
+                        "plan_payload": plan.payload,
+                        "confidence": plan.confidence,
                     },
                 )
                 continue
@@ -344,3 +364,137 @@ class OrchestratorEngine:
         )
         self.store.upsert_approval(approval)
         result.approvals_created.append(approval.approval_id)
+
+    # ------------------------------------------------------------------
+    # Human-in-the-Loop approval resume
+    # ------------------------------------------------------------------
+    async def decide_approval(
+        self,
+        approval_id: str,
+        decision: str,
+        target_url: str,
+        *,
+        reviewer: str = "human",
+        run_id: str | None = None,
+    ) -> ApprovalDecisionResult:
+        """Approve or reject a paused action; an approved action executes immediately."""
+        approval = self.store.get_approval(approval_id)
+        if approval is None:
+            raise KeyError(f"Unknown approval_id '{approval_id}'")
+        if approval.status != "PENDING":
+            return ApprovalDecisionResult(
+                approval=approval,
+                executed=False,
+                reason=f"Approval already {approval.status}",
+            )
+
+        normalized = decision.strip().lower()
+        if normalized in {"reject", "rejected"}:
+            updated = approval.model_copy(
+                update={
+                    "status": "REJECTED",
+                    "decided_by": reviewer,
+                    "decided_at": utc_now_iso(),
+                }
+            )
+            self.store.upsert_approval(updated)
+            return ApprovalDecisionResult(
+                approval=updated, executed=False, reason="Rejected by reviewer"
+            )
+        if normalized not in {"approve", "approved"}:
+            raise ValueError("decision must be 'approve' or 'reject'")
+
+        updated = approval.model_copy(
+            update={
+                "status": "APPROVED",
+                "decided_by": reviewer,
+                "decided_at": utc_now_iso(),
+            }
+        )
+        self.store.upsert_approval(updated)
+        resume_run_id = run_id or f"{approval.run_id}-resume"
+        hits = await self._execute_approved(updated, target_url, run_id=resume_run_id)
+        return ApprovalDecisionResult(
+            approval=updated,
+            executed=True,
+            hits=hits,
+            reason="Approved and executed",
+        )
+
+    async def resume_approved(
+        self,
+        approval_id: str,
+        target_url: str,
+        *,
+        reviewer: str = "human",
+        run_id: str | None = None,
+    ) -> ApprovalDecisionResult:
+        """Approve a PENDING approval and resume its planned action."""
+        return await self.decide_approval(
+            approval_id,
+            "approve",
+            target_url,
+            reviewer=reviewer,
+            run_id=run_id,
+        )
+
+    async def _execute_approved(
+        self,
+        approval: ApprovalRequest,
+        target_url: str,
+        *,
+        run_id: str,
+    ) -> list[CandidateHit]:
+        payload = approval.planned_payload or {}
+        kind = str(payload.get("kind") or "").lower()
+        method = str(payload.get("method") or ("POST" if kind == "tier2" else "GET"))
+        path_template = str(
+            payload.get("path_template") or approval.endpoint_id.split(":", 1)[-1]
+        )
+        mutation_types = {
+            "FARE_TAMPER",
+            "NEGATIVE_QTY",
+            "SKIP_PAYMENT",
+            "DOUBLE_REFUND",
+            "COUPON_REUSE",
+        }
+        raw_mutation = str(
+            payload.get("mutation_type") or approval.action_type or "FARE_TAMPER"
+        ).upper()
+        if raw_mutation not in mutation_types:
+            raw_mutation = "FARE_TAMPER"
+
+        if kind == "tier2" or approval.action_type.upper() in mutation_types:
+            plan = FlowMutationPlan(
+                flow_name=str(payload.get("flow_name") or "approved_flow"),
+                mutation_type=raw_mutation,
+                endpoint_id=approval.endpoint_id,
+                method=method,
+                path_template=path_template,
+                rule_id=str(payload.get("rule_id") or "TIER2-APPROVED"),
+                invariants=list(payload.get("invariants") or []),
+                payload=dict(payload.get("plan_payload") or {}),
+                confidence=float(payload.get("confidence", 0.85)),
+            )
+            executor = BusinessLogicExecutor(
+                self.http_client, self.vault, self.store, target_url, run_id=run_id
+            )
+            return await executor.execute(plan)
+
+        task = Tier0Task(
+            endpoint_id=approval.endpoint_id,
+            method=method,
+            path_template=path_template,
+            executor_name=str(payload.get("executor_name") or "access_control"),
+            attack_type=str(payload.get("attack_type") or approval.action_type),
+            rule_id=str(payload.get("rule_id") or "TIER0-APPROVED"),
+            params=dict(payload.get("params") or {}),
+            confidence=float(payload.get("confidence", 0.9)),
+        )
+        executor_cls = TIER0_EXECUTORS.get(task.executor_name)
+        if executor_cls is None:
+            return []
+        executor = executor_cls(
+            self.http_client, self.vault, self.store, target_url, run_id=run_id
+        )
+        return await executor.execute(task)
