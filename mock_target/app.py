@@ -8,9 +8,10 @@ import os
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
+from urllib.request import Request as UrlRequest, urlopen
 
 import jwt
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from pydantic import BaseModel
 
@@ -207,10 +208,30 @@ class CouponRedeemRequest(BaseModel):
 class DeploySimRequest(BaseModel):
     enable_coupon_route: bool = True
     flags: dict[str, bool] | None = None
+    notify_agent: bool = True
 
 
 class PatchSimRequest(BaseModel):
     flags: dict[str, bool]
+    notify_agent: bool = True
+
+
+def _notify_agent_for_deploy(payload: dict[str, Any]) -> None:
+    """Best-effort webhook POST to agent-api when AGENT_WEBHOOK_URL is set."""
+    url = os.getenv("AGENT_WEBHOOK_URL", "").strip()
+    if not url:
+        return
+    try:
+        request = UrlRequest(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urlopen(request, timeout=60):
+            pass
+    except Exception:
+        return
 
 
 @app.get("/health")
@@ -557,13 +578,31 @@ def shadow_partner_fare_sync(authorization: str | None = Header(default=None)) -
 
 
 @app.post("/admin/simulate-deploy")
-def simulate_deploy(req: DeploySimRequest | None = None) -> dict[str, Any]:
+def simulate_deploy(
+    background_tasks: BackgroundTasks, req: DeploySimRequest | None = None
+) -> dict[str, Any]:
     STATE.deploy_version += 1
     if req is None or req.enable_coupon_route:
         STATE.flags["coupon_route_enabled"] = True
         STATE.flags["coupon_reuse"] = True
     if req and req.flags:
         STATE.flags.update(req.flags)
+    notify = True if req is None else req.notify_agent
+    if notify:
+        background_tasks.add_task(
+            _notify_agent_for_deploy,
+            {
+                "deploy_id": f"voyagemock-deploy-{STATE.deploy_version}",
+                "release_notes": "Simulated vulnerable deploy with /v3/coupons/redeem",
+                "changed_files": ["static/app.js"],
+                "added_routes": (
+                    ["/v3/coupons/redeem"]
+                    if STATE.flags.get("coupon_route_enabled", False)
+                    else []
+                ),
+                "modified_routes": [],
+            },
+        )
     return {
         "deploy_version": STATE.deploy_version,
         "flags": dict(STATE.flags),
@@ -571,9 +610,22 @@ def simulate_deploy(req: DeploySimRequest | None = None) -> dict[str, Any]:
 
 
 @app.post("/admin/simulate-patch")
-def simulate_patch(req: PatchSimRequest) -> dict[str, Any]:
+def simulate_patch(
+    req: PatchSimRequest, background_tasks: BackgroundTasks
+) -> dict[str, Any]:
     STATE.deploy_version += 1
     STATE.flags.update(req.flags)
+    if req.notify_agent:
+        background_tasks.add_task(
+            _notify_agent_for_deploy,
+            {
+                "deploy_id": f"voyagemock-patch-{STATE.deploy_version}",
+                "release_notes": f"Simulated fix patch: {req.flags}",
+                "changed_files": [],
+                "added_routes": [],
+                "modified_routes": [],
+            },
+        )
     return {
         "deploy_version": STATE.deploy_version,
         "flags": dict(STATE.flags),

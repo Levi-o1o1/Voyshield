@@ -51,6 +51,12 @@ _PASSPORT_KEYED_RE = re.compile(
 _PASSWORD_KEYED_RE = re.compile(
     r'(?i)("?(?:password|passwd|secret|api_key|token)"?\s*[:=]\s*"?)(?!\[REDACTED)([^"\s,&}{]+)("?)'
 )
+_HTML_PASSWORD_VALUE_RE = re.compile(
+    r'(?i)(<input\b[^>]*?(?:type|id|name)\s*=\s*["\']?password["\']?[^>]*?\bvalue\s*=\s*["\'])(?!\[REDACTED)([^"\']*?)(["\'])'
+)
+_HTML_VALUE_BEFORE_PASSWORD_RE = re.compile(
+    r'(?i)(<input\b[^>]*?\bvalue\s*=\s*["\'])(?!\[REDACTED)([^"\']*?)(["\'][^>]*?(?:type|id|name)\s*=\s*["\']?password["\']?)'
+)
 
 
 def _luhn_or_card_like(digits_only: str) -> bool:
@@ -83,6 +89,8 @@ class Redactor:
         masked = _JWT_RE.sub("[REDACTED_JWT]", text)
         masked = _BEARER_RE.sub("Bearer [REDACTED_TOKEN]", masked)
         masked = _PASSWORD_KEYED_RE.sub(r"\1[REDACTED]\3", masked)
+        masked = _HTML_PASSWORD_VALUE_RE.sub(r"\1[REDACTED]\3", masked)
+        masked = _HTML_VALUE_BEFORE_PASSWORD_RE.sub(r"\1[REDACTED]\3", masked)
         masked = _PASSPORT_KEYED_RE.sub(r"\1[REDACTED_PASSPORT]\3", masked)
         masked = _EMAIL_RE.sub("[REDACTED_EMAIL]", masked)
 

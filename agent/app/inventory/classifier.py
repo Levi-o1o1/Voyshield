@@ -404,7 +404,17 @@ class InventoryClassifier:
             (ep.method, ep.path_template) for ep in discovery_nodes.values()
         } | {(s.method, s.path_template) for s in traffic_by_id.values()}
 
-        for ep in discovery_nodes.values():
+        probe_sources: dict[str, EndpointNode] = dict(discovery_nodes)
+        for ep_id, stats in traffic_by_id.items():
+            if ep_id in probe_sources:
+                continue
+            probe_sources[ep_id] = EndpointNode(
+                method=stats.method,
+                path_template=stats.path_template,
+                discovered_via="gateway_logs",
+            )
+
+        for ep in probe_sources.values():
             match = _VERSIONED_PREFIX_RE.match(ep.path_template)
             if not match:
                 continue

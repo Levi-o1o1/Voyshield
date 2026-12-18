@@ -11,6 +11,7 @@ from agent.app.graph.models import ChangeDelta, parameterize_path
 from agent.app.graph.store import KnowledgeGraphStore
 from agent.app.pipeline.events import event_bus
 from agent.app.pipeline.retest import AutoRetestRunner
+from agent.app.pipeline.runner import ScanPipeline
 from agent.app.safety.http_client import SafeHttpClient
 from agent.app.safety.vault import CredentialVault
 
@@ -143,6 +144,48 @@ async def webhook_deploy(payload: DeployWebhookPayload) -> ChangeDelta:
                         "error": str(exc),
                     }
                 )
+
+            if changed_routes:
+                delta_run_id = f"delta_{payload.deploy_id}"
+                event_bus.publish(
+                    {
+                        "type": "scan_started",
+                        "mode": "delta",
+                        "run_id": delta_run_id,
+                    }
+                )
+                try:
+                    pipeline = ScanPipeline(
+                        store,
+                        client,
+                        vault,
+                        target_url,
+                        run_id=delta_run_id,
+                    )
+                    delta_result = await pipeline.run_delta(
+                        changed_routes,
+                        deploy_id=payload.deploy_id,
+                        trigger_type="webhook",
+                    )
+                    event_bus.publish(
+                        {
+                            "type": "scan_completed",
+                            "mode": "delta",
+                            "run_id": delta_run_id,
+                            "verified_hits": delta_result.verified_hits,
+                            "findings": len(delta_result.findings),
+                            "approvals_created": len(delta_result.approvals_created),
+                        }
+                    )
+                except Exception as exc:  # pragma: no cover - webhook stays responsive
+                    event_bus.publish(
+                        {
+                            "type": "scan_completed",
+                            "mode": "delta",
+                            "run_id": delta_run_id,
+                            "error": str(exc),
+                        }
+                    )
             return delta
     finally:
         store.close()

@@ -10,10 +10,17 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from agent.app.graph import KnowledgeGraphStore, build_openapi_spec, export_openapi_yaml
+from agent.app.graph import (
+    FlowEdge,
+    KnowledgeGraphStore,
+    build_openapi_spec,
+    export_openapi_yaml,
+    make_endpoint_id,
+)
 from agent.app.inventory import GatewayLogParser, InventoryClassifier
 from agent.app.metrics import BenchmarkEvaluator
 from agent.app.pipeline import AutoRetestRunner, Reporter, ScanPipeline, event_bus
@@ -21,8 +28,16 @@ from agent.app.pipeline.runner import PipelineResult
 from agent.app.recon import CanarySeeder, JSBundleParser
 from agent.app.safety import AuditLogger, CredentialVault, HealthMonitor, SafeHttpClient
 from agent.app.triggers import router as triggers_router
+from agent.app.triggers.webhook import DeployWebhookPayload, webhook_deploy
 
-app = FastAPI(title="Voyshield Agentic DAST API", version="0.5.0")
+app = FastAPI(title="Voyshield Agentic DAST API", version="0.6.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 app.include_router(triggers_router)
 
 _health_monitor = HealthMonitor()
@@ -58,6 +73,48 @@ class DemoPatchRequest(BaseModel):
     flags: dict[str, bool] = Field(default_factory=dict)
 
 
+_BASELINE_FLOW_SEQUENCE: tuple[tuple[str, str], ...] = (
+    ("GET", "/v3/search"),
+    ("POST", "/v3/holds"),
+    ("POST", "/v3/quotes"),
+    ("POST", "/v3/bookings"),
+    ("POST", "/v3/payments"),
+    ("POST", "/v3/bookings/{id}/confirm"),
+    ("POST", "/v3/bookings/{id}/cancel"),
+    ("POST", "/v3/bookings/{id}/refund"),
+)
+
+
+def _ensure_baseline_flow_edges(store: KnowledgeGraphStore) -> None:
+    """Record the canonical booking flow edges from discovered endpoints."""
+    endpoint_ids = {ep.id for ep in store.list_endpoints()}
+    sequence = [
+        make_endpoint_id(method, path)
+        for method, path in _BASELINE_FLOW_SEQUENCE
+        if make_endpoint_id(method, path) in endpoint_ids
+    ]
+    existing = {
+        (edge.from_endpoint_id, edge.to_endpoint_id)
+        for edge in store.list_flow_edges("booking_payment_refund")
+    }
+    for step, (from_id, to_id) in enumerate(zip(sequence, sequence[1:]), start=1):
+        if (from_id, to_id) in existing:
+            continue
+        store.add_flow_edge(
+            FlowEdge(
+                flow_name="booking_payment_refund",
+                step_order=step,
+                from_endpoint_id=from_id,
+                to_endpoint_id=to_id,
+                invariants={
+                    "charged_amount == quoted_amount": "payment"
+                }
+                if to_id.endswith("/v3/payments")
+                else {},
+            )
+        )
+
+
 def _pipeline_payload(result: PipelineResult, reporter: Reporter) -> dict[str, Any]:
     return {
         "run_id": result.run_id,
@@ -81,11 +138,17 @@ def _pipeline_payload(result: PipelineResult, reporter: Reporter) -> dict[str, A
 @app.get("/api/health")
 def api_health() -> dict[str, object]:
     """Healthcheck endpoint for Docker & dashboard."""
+    target_health = _health_monitor.metrics()
+    max_rps = float(os.getenv("MAX_RPS", "10"))
     return {
         "status": "ok",
         "service": "agent-api",
-        "version": "0.5.0",
-        "target_health": _health_monitor.metrics(),
+        "version": "0.6.0",
+        "target_health": target_health,
+        "max_rps": max_rps,
+        "effective_rps": round(
+            max_rps * float(target_health.get("rate_multiplier", 1.0)), 2
+        ),
     }
 
 
@@ -107,6 +170,8 @@ async def run_baseline_scan(req: BaselineScanRequest | None = None) -> dict[str,
                 )
                 seeder = CanarySeeder(vault)
                 await seeder.seed_all(client, target_url, store, run_id=run_id)
+            if req.run_recon:
+                _ensure_baseline_flow_edges(store)
             if req.run_inventory:
                 log_path = os.getenv(
                     "GATEWAY_LOGS_PATH",
@@ -394,11 +459,12 @@ async def demo_simulate_deploy(
         if req is not None
         else {"enable_coupon_route": True}
     )
+    mock_body = {**body, "notify_agent": False}
     async with SafeHttpClient() as client:
         resp = await client.request(
             "POST",
             f"{_target_url()}/admin/simulate-deploy",
-            json=body,
+            json=mock_body,
             run_id="demo-simulate-deploy",
             agent_name="demo_control",
             rule_id="DEMO-SIMULATE-DEPLOY",
@@ -408,28 +474,79 @@ async def demo_simulate_deploy(
             status_code=502,
             detail=f"Target simulate-deploy failed with HTTP {resp.status_code}",
         )
+    result: dict[str, Any] = dict(resp.json())
     event_bus.publish({"type": "demo_simulate_deploy", "body": body})
-    return resp.json()
+    deploy_id = f"demo-deploy-{uuid.uuid4().hex[:6]}"
+    try:
+        delta = await webhook_deploy(
+            DeployWebhookPayload(
+                deploy_id=deploy_id,
+                release_notes="Simulated vulnerable deploy via dashboard",
+                changed_files=["static/app.js"],
+                added_routes=(
+                    ["/v3/coupons/redeem"]
+                    if bool(body.get("enable_coupon_route", True))
+                    else []
+                ),
+            )
+        )
+        result["delta"] = delta.model_dump()
+        result["deploy_id"] = deploy_id
+    except Exception as exc:  # pragma: no cover - demo proxy stays responsive
+        result["deploy_error"] = str(exc)
+    return result
 
 
 @app.post("/api/demo/simulate-patch")
 async def demo_simulate_patch(req: DemoPatchRequest) -> dict[str, Any]:
-    async with SafeHttpClient() as client:
+    target = _target_url()
+    vault = CredentialVault.from_env()
+    mock_body = {"flags": req.flags, "notify_agent": False}
+    async with SafeHttpClient(vault=vault) as client:
         resp = await client.request(
             "POST",
-            f"{_target_url()}/admin/simulate-patch",
-            json={"flags": req.flags},
+            f"{target}/admin/simulate-patch",
+            json=mock_body,
             run_id="demo-simulate-patch",
             agent_name="demo_control",
             rule_id="DEMO-SIMULATE-PATCH",
         )
-    if not (200 <= resp.status_code < 300):
-        raise HTTPException(
-            status_code=502,
-            detail=f"Target simulate-patch failed with HTTP {resp.status_code}",
+        if not (200 <= resp.status_code < 300):
+            raise HTTPException(
+                status_code=502,
+                detail=f"Target simulate-patch failed with HTTP {resp.status_code}",
+            )
+        result: dict[str, Any] = dict(resp.json())
+        event_bus.publish({"type": "demo_simulate_patch", "flags": req.flags})
+        patch_deploy_id = f"demo-patch-{uuid.uuid4().hex[:6]}"
+        store = KnowledgeGraphStore()
+        try:
+            runner = AutoRetestRunner(
+                store,
+                client,
+                vault,
+                target,
+                run_id=f"retest_{patch_deploy_id}",
+            )
+            report = await runner.retest_all_open(
+                changed_routes=None, run_id=f"retest_{patch_deploy_id}"
+            )
+        finally:
+            store.close()
+        retest_payload = {
+            "deploy_id": patch_deploy_id,
+            "total_checked": report.total_checked,
+            "verified_fixed": report.verified_fixed,
+            "still_open": report.still_open,
+            "reopened": report.reopened,
+            "outcomes": [o.model_dump() for o in report.outcomes],
+        }
+        result["retest"] = retest_payload
+        result["deploy_id"] = patch_deploy_id
+        event_bus.publish(
+            {"type": "retest_completed", **{k: v for k, v in retest_payload.items() if k != "outcomes"}}
         )
-    event_bus.publish({"type": "demo_simulate_patch", "flags": req.flags})
-    return resp.json()
+    return result
 
 
 # ----------------------------------------------------------------------
