@@ -1,0 +1,98 @@
+"""Deploy webhook handler and ChangeTriggerService."""
+
+from __future__ import annotations
+
+import os
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+
+from agent.app.graph.models import ChangeDelta, parameterize_path
+from agent.app.graph.store import KnowledgeGraphStore
+from agent.app.safety.http_client import SafeHttpClient
+
+from .watchers import BundleWatcher
+
+router = APIRouter(tags=["triggers"])
+
+
+class DeployWebhookPayload(BaseModel):
+    """Payload accepted by POST /webhook/deploy."""
+
+    deploy_id: str
+    commit_sha: str | None = None
+    changed_files: list[str] = Field(default_factory=list)
+    release_notes: str = ""
+    target_url: str | None = None
+    added_routes: list[str] = Field(default_factory=list)
+    modified_routes: list[str] = Field(default_factory=list)
+
+
+class ChangeTriggerService:
+    """Detects deploy and JS bundle changes and emits a structured ChangeDelta."""
+
+    def __init__(self, watcher: BundleWatcher | None = None) -> None:
+        self.watcher = watcher or BundleWatcher()
+
+    async def process_deploy(
+        self,
+        payload: DeployWebhookPayload,
+        client: SafeHttpClient,
+        store: KnowledgeGraphStore,
+        *,
+        log_routes: list[str] | None = None,
+        run_id: str = "trigger",
+    ) -> ChangeDelta:
+        """Fetch target bundles, diff against previous snapshot, and emit ChangeDelta."""
+        target_url = payload.target_url or os.getenv("TARGET_BASE_URL", "http://localhost:8001")
+        snapshot = await self.watcher.capture_snapshot(client, target_url, run_id=run_id)
+        prev_hash, bundle_added_routes, new_chunks = self.watcher.diff_and_update(snapshot)
+
+        # Upsert newly discovered JS endpoints into the Knowledge Graph
+        for ep in snapshot.endpoints:
+            store.upsert_endpoint(ep)
+
+        combined_added = sorted(
+            set(bundle_added_routes)
+            | {parameterize_path(r) for r in payload.added_routes}
+        )
+        modified = sorted({parameterize_path(r) for r in payload.modified_routes})
+        unseen_logs = self.watcher.find_unseen_log_routes(store, log_routes)
+
+        hints: list[str] = []
+        if payload.release_notes:
+            hints.append(payload.release_notes)
+        hints.extend(payload.changed_files)
+
+        requires_full_recon = store.is_empty()
+
+        return ChangeDelta(
+            deploy_id=payload.deploy_id,
+            js_bundle_hash_prev=prev_hash,
+            js_bundle_hash_curr=snapshot.bundle_hash,
+            added_routes=combined_added,
+            modified_routes=modified,
+            unseen_log_routes=unseen_logs,
+            new_js_chunks=new_chunks,
+            release_hints=hints,
+            requires_full_recon=requires_full_recon,
+        )
+
+
+_default_service = ChangeTriggerService()
+
+
+@router.post("/webhook/deploy", response_model=ChangeDelta)
+async def webhook_deploy(payload: DeployWebhookPayload) -> ChangeDelta:
+    """Receive a CI/CD deploy webhook and compute the ChangeDelta."""
+    store = KnowledgeGraphStore()
+    try:
+        async with SafeHttpClient() as client:
+            return await _default_service.process_deploy(
+                payload,
+                client,
+                store,
+                run_id=f"deploy_{payload.deploy_id}",
+            )
+    finally:
+        store.close()
