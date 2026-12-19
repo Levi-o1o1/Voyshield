@@ -140,7 +140,11 @@ class ScanPipeline:
             verified_hits, proofs_by_hit_id=proofs, deploy_id=deploy_id
         )
         elapsed = round(time.perf_counter() - started, 3)
-        tokens = int(getattr(self.engine.tier2_planner, "tokens_used", 0) or 0)
+        tokens = (
+            int(getattr(self.engine.tier2_planner, "tokens_used", 0) or 0)
+            + int(getattr(getattr(self.engine.tier0_planner, "llm_gateway", None), "tokens_used", 0) or 0)
+            + int(getattr(getattr(self.engine.policy_engine, "llm_gateway", None), "tokens_used", 0) or 0)
+        )
         if engine_result.approvals_created:
             run_status = "PAUSED_APPROVAL"
         elif engine_result.stopped_reason:

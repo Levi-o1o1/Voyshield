@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from enum import Enum
+from typing import Any
 
 from pydantic import BaseModel
+
+from agent.app.planners.llm_client import LLMGateway
 
 _PAYMENT_PATHS = ("/payments", "/refund", "/cancel", "/confirm", "/coupons/redeem")
 _DESTRUCTIVE_ADMIN_PATHS = ("/admin/users/promote", "/admin/reset", "/admin/delete")
@@ -62,7 +66,59 @@ def detect_destructive_admin(method: str, path_template: str, attack_type: str) 
 
 
 class AutonomyPolicyEngine:
-    """Deterministic state machine governing safe autonomous DAST execution."""
+    """Hybrid Supervisor: deterministic safety guardrails + optional LLM risk review.
+
+    Deterministic rules (STOP on scope/health error, SLOW_DOWN on degraded health,
+    HAND_OVER on payment/destructive-admin/low-confidence) are always authoritative
+    and can never be downgraded by an LLM. When ``llm_gateway`` has an active key
+    and budget, the Supervisor LLM reviews ``PROCEED`` candidates and may escalate
+    ambiguous or high-impact mutations to ``HAND_OVER`` for human approval.
+    """
+
+    def __init__(self, *, llm_gateway: LLMGateway | None = None) -> None:
+        self.llm_gateway = llm_gateway or LLMGateway()
+        self._supervisor_cache: dict[tuple[str, str, str], PolicyEvaluation] = {}
+
+    def _llm_supervise(self, ctx: PolicyContext) -> PolicyEvaluation | None:
+        if not self.llm_gateway.has_budget:
+            return None
+
+        cache_key = (ctx.endpoint_id, ctx.attack_type, ctx.business_domain)
+        if cache_key in self._supervisor_cache:
+            return self._supervisor_cache[cache_key]
+
+        prompt = (
+            "You are the Voyshield Supervisor Agent overseeing security test requests. "
+            "Deterministic scope and payment gates already passed. Decide whether this "
+            "test should PROCEED autonomously or HAND_OVER to a human reviewer. "
+            "Return ONLY a JSON object with keys: decision (PROCEED or HAND_OVER), reason (short string).\n"
+            + json.dumps(
+                {
+                    "endpoint_id": ctx.endpoint_id,
+                    "method": ctx.method,
+                    "path_template": ctx.path_template,
+                    "attack_type": ctx.attack_type,
+                    "business_domain": ctx.business_domain,
+                    "confidence": ctx.confidence,
+                },
+                separators=(",", ":"),
+            )
+        )
+        parsed: Any = self.llm_gateway.generate_json(prompt, tier=1)
+        if not isinstance(parsed, dict):
+            return None
+
+        raw_decision = str(parsed.get("decision") or "").strip().upper()
+        reason = str(parsed.get("reason") or "").strip()
+        if raw_decision not in {"PROCEED", "HAND_OVER"} or not reason:
+            return None
+
+        evaluation = PolicyEvaluation(
+            decision=PolicyDecision(raw_decision),
+            reason=f"[LLM Supervisor] {reason}",
+        )
+        self._supervisor_cache[cache_key] = evaluation
+        return evaluation
 
     def evaluate_with_reason(self, ctx: PolicyContext) -> PolicyEvaluation:
         """Evaluate PolicyContext and return both decision and rationale."""
@@ -94,6 +150,10 @@ class AutonomyPolicyEngine:
                 decision=PolicyDecision.HAND_OVER,
                 reason=f"Low-confidence ({ctx.confidence:.2f} < 0.70) high-severity action requires review",
             )
+
+        llm_eval = self._llm_supervise(ctx)
+        if llm_eval is not None:
+            return llm_eval
 
         return PolicyEvaluation(
             decision=PolicyDecision.PROCEED,

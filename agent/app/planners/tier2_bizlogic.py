@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 import hashlib
-import importlib
 import json
 import os
-import re
 import uuid
 from typing import Any, Callable, Literal
 
 from pydantic import BaseModel, Field
 
 from agent.app.graph.models import BusinessFlow, EndpointNode, make_endpoint_id
+from agent.app.planners.llm_client import LLMGateway, extract_json
 
 MutationType = Literal[
     "FARE_TAMPER",
@@ -148,10 +147,12 @@ class Tier2BizLogicPlanner:
         model: str | None = None,
         max_tokens_per_run: int | None = None,
         use_llm: bool | None = None,
+        llm_gateway: LLMGateway | None = None,
     ) -> None:
         self.store = store
         self.llm_generate = llm_generate
-        self.model = model or os.getenv("TIER2_MODEL", "gemini-2.5-flash")
+        default_t2 = "llama-3.3-70b-versatile" if (os.getenv("LLM_PROVIDER", "").strip().lower() == "groq" or os.getenv("GROQ_API_KEY")) else "gemini-2.5-flash"
+        self.model = model or os.getenv("TIER2_MODEL") or default_t2
         raw_cap = (
             max_tokens_per_run
             if max_tokens_per_run is not None
@@ -159,10 +160,29 @@ class Tier2BizLogicPlanner:
         )
         self.max_tokens_per_run = max(0, int(raw_cap))
         if use_llm is None:
-            use_llm = bool(os.getenv("GEMINI_API_KEY") or os.getenv("OPENAI_API_KEY"))
+            use_llm = bool(
+                llm_generate is not None
+                or (llm_gateway is not None and llm_gateway.use_llm)
+                or os.getenv("GROQ_API_KEY")
+                or os.getenv("GEMINI_API_KEY")
+                or os.getenv("OPENAI_API_KEY")
+            )
         self.use_llm = use_llm
-        self.tokens_used = 0
+        self.llm_gateway = llm_gateway or LLMGateway(
+            tier2_model=self.model,
+            max_tokens_per_run=self.max_tokens_per_run,
+            llm_generate=llm_generate,
+            use_llm=use_llm,
+        )
         self._cache: dict[str, list[FlowMutationPlan]] = {}
+
+    @property
+    def tokens_used(self) -> int:
+        return self.llm_gateway.tokens_used
+
+    @tokens_used.setter
+    def tokens_used(self, value: int) -> None:
+        self.llm_gateway.tokens_used = value
 
     @property
     def cache_size(self) -> int:
@@ -279,71 +299,16 @@ class Tier2BizLogicPlanner:
             "Flow:\n"
             + json.dumps(compressed_flow, separators=(",", ":"))
         )
-        try:
-            if self.llm_generate is not None:
-                raw = self.llm_generate(prompt, self.model)
-            else:
-                raw = self._invoke_provider(prompt)
-        except Exception:
+        text = self.llm_gateway.generate(prompt, model=self.model, tier=2)
+        if not text:
             return None
-        if not raw:
-            return None
-
-        text = str(raw)
-        estimated_tokens = max(1, len(text) // 4)
-        remaining = self.max_tokens_per_run - self.tokens_used
-        self.tokens_used += min(estimated_tokens, max(0, remaining))
 
         return self._parse_llm_response(text, endpoints)
-
-    def _invoke_provider(self, prompt: str) -> str | None:
-        """Best-effort optional provider call using installed SDKs only."""
-        if os.getenv("GEMINI_API_KEY"):
-            for mod_name in ("google.genai", "google.generativeai"):
-                try:
-                    module = importlib.import_module(mod_name)
-                except Exception:
-                    continue
-                try:
-                    if mod_name == "google.genai":
-                        client = module.Client(api_key=os.getenv("GEMINI_API_KEY"))
-                        response = client.models.generate_content(
-                            model=self.model, contents=prompt
-                        )
-                        return getattr(response, "text", None)
-                    module.configure(api_key=os.getenv("GEMINI_API_KEY"))
-                    model = module.GenerativeModel(self.model)
-                    response = model.generate_content(prompt)
-                    return getattr(response, "text", None)
-                except Exception:
-                    return None
-        if os.getenv("OPENAI_API_KEY"):
-            try:
-                module = importlib.import_module("openai")
-                client = module.OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
-                response = client.chat.completions.create(
-                    model=self.model,
-                    messages=[{"role": "user", "content": prompt}],
-                )
-                return response.choices[0].message.content
-            except Exception:
-                return None
-        return None
 
     def _parse_llm_response(
         self, text: str, endpoints: list[EndpointNode]
     ) -> list[FlowMutationPlan] | None:
-        cleaned = re.sub(r"```(?:json)?", "", text).strip("` \n\r\t")
-        payload: Any = None
-        try:
-            payload = json.loads(cleaned)
-        except Exception:
-            start_arr, end_arr = cleaned.find("["), cleaned.rfind("]")
-            if start_arr != -1 and end_arr > start_arr:
-                try:
-                    payload = json.loads(cleaned[start_arr : end_arr + 1])
-                except Exception:
-                    payload = None
+        payload = extract_json(text)
         if payload is None:
             return None
         if isinstance(payload, dict):

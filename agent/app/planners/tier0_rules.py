@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from agent.app.graph.models import EndpointNode
+from agent.app.planners.llm_client import LLMGateway
 
 _SKIP_PREFIXES = ("/health", "/static", "/admin/simulate-", "/admin/reset")
 
@@ -30,7 +32,84 @@ class Tier0Task(BaseModel):
 
 
 class Tier0RulePlanner:
-    """Selects deterministic Tier 0 security tests based on endpoint metadata."""
+    """Selects Tier 0 security tests using deterministic rules + optional Tier 1 LLM."""
+
+    _ALLOWED_CHECKS: dict[str, tuple[str, str]] = {
+        "bola": ("access_control", "TIER0-BOLA"),
+        "bfla": ("access_control", "TIER0-BFLA"),
+        "bopla": ("access_control", "TIER0-BOPLA"),
+        "unauth_access": ("auth_session", "TIER0-AUTH-UNAUTH"),
+        "jwt_alg_none": ("auth_session", "TIER0-AUTH-JWT-NONE"),
+        "expired_token": ("auth_session", "TIER0-AUTH-JWT-EXPIRED"),
+        "pii_exposure": ("data_exposure", "TIER0-DATA-PII"),
+        "sqli_error_boolean": ("injection_ssrf", "TIER0-INJ-SQLI"),
+        "ssti": ("injection_ssrf", "TIER0-INJ-SSTI"),
+        "ssrf": ("injection_ssrf", "TIER0-INJ-SSRF"),
+    }
+
+    def __init__(self, *, llm_gateway: LLMGateway | None = None) -> None:
+        self.llm_gateway = llm_gateway or LLMGateway()
+
+    def _plan_with_llm(self, endpoints: list[EndpointNode]) -> list[Tier0Task]:
+        """Ask Tier 1 LLM for extra endpoint checks missed by static keyword rules."""
+        if not endpoints or not self.llm_gateway.has_budget:
+            return []
+
+        compact = [
+            {
+                "endpoint_id": ep.id,
+                "method": ep.method,
+                "path_template": ep.path_template,
+                "business_domain": ep.business_domain,
+                "params": ep.params,
+                "roles_allowed": ep.roles_allowed,
+            }
+            for ep in endpoints[:30]
+            if not any(ep.path_template.startswith(p) for p in _SKIP_PREFIXES)
+            and ep.path_template != "/"
+        ]
+        if not compact:
+            return []
+
+        prompt = (
+            "You are the Voyshield Endpoint Verification Planner (Tier 1). "
+            "Given these API endpoints, suggest any additional security checks from: "
+            + ", ".join(sorted(self._ALLOWED_CHECKS.keys()))
+            + ". Return ONLY a JSON array of objects with keys: endpoint_id, attack_type, priority (1-100).\n"
+            + json.dumps(compact, separators=(",", ":"))
+        )
+        parsed = self.llm_gateway.generate_json(prompt, tier=1)
+        if not isinstance(parsed, list):
+            return []
+
+        by_id = {ep.id: ep for ep in endpoints}
+        tasks: list[Tier0Task] = []
+        for item in parsed:
+            if not isinstance(item, dict):
+                continue
+            ep_id = str(item.get("endpoint_id") or "")
+            attack_type = str(item.get("attack_type") or "").lower()
+            ep = by_id.get(ep_id)
+            mapping = self._ALLOWED_CHECKS.get(attack_type)
+            if ep is None or mapping is None:
+                continue
+            executor_name, rule_id = mapping
+            raw_prio = item.get("priority", 65)
+            prio = int(raw_prio) if isinstance(raw_prio, (int, float)) else 65
+            tasks.append(
+                Tier0Task(
+                    endpoint_id=ep.id,
+                    method=ep.method.upper(),
+                    path_template=ep.path_template,
+                    executor_name=executor_name,
+                    attack_type=attack_type,
+                    rule_id=rule_id,
+                    priority=max(1, min(200, prio)),
+                    confidence=0.80,
+                    params=dict(ep.params),
+                )
+            )
+        return tasks
 
     def plan_for_endpoint(
         self,
@@ -138,6 +217,15 @@ class Tier0RulePlanner:
                 for t in ep_tasks:
                     t.priority += 40
             all_tasks.extend(ep_tasks)
+
+        seen = {(t.endpoint_id, t.executor_name, t.attack_type) for t in all_tasks}
+        for llm_task in self._plan_with_llm(endpoints):
+            key = (llm_task.endpoint_id, llm_task.executor_name, llm_task.attack_type)
+            if key not in seen:
+                if only_delta and llm_task.endpoint_id not in delta_set and llm_task.endpoint_id not in blast_set:
+                    continue
+                seen.add(key)
+                all_tasks.append(llm_task)
 
         all_tasks.sort(key=lambda t: t.priority, reverse=True)
         return all_tasks

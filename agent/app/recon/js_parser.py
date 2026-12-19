@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -10,6 +11,7 @@ from urllib.parse import urljoin
 
 from agent.app.graph.models import EndpointNode, make_endpoint_id, parameterize_path
 from agent.app.graph.store import KnowledgeGraphStore
+from agent.app.planners.llm_client import LLMGateway
 from agent.app.safety.http_client import SafeHttpClient
 
 _SCRIPT_SRC_RE = re.compile(r'<script[^>]+src=["\']([^"\']+)["\']', re.IGNORECASE)
@@ -61,6 +63,70 @@ def _extract_query_keys(raw_path: str) -> list[str]:
 
 class JSBundleParser:
     """Extracts API routes, HTTP verbs, and payload keys from JS bundles."""
+
+    def __init__(self, *, llm_gateway: LLMGateway | None = None) -> None:
+        self.llm_gateway = llm_gateway or LLMGateway()
+        self._classification_cache: dict[str, tuple[str, list[str], bool, str]] = {}
+
+    def classify_routes_with_llm(
+        self, parsed_routes: list[ParsedRoute]
+    ) -> dict[str, tuple[str, list[str], bool, str]]:
+        """Batch-classify routes using Tier 1 LLM, caching by path_template."""
+        results: dict[str, tuple[str, list[str], bool, str]] = {}
+        missing: list[dict[str, Any]] = []
+        for route in parsed_routes:
+            if route.path_template in self._classification_cache:
+                results[route.path_template] = self._classification_cache[route.path_template]
+            elif route.path_template not in results:
+                results[route.path_template] = self.classify_route(route.path_template)
+                missing.append(
+                    {
+                        "method": route.method,
+                        "path_template": route.path_template,
+                        "query_keys": route.query_keys,
+                        "body_keys": route.body_keys,
+                    }
+                )
+
+        if not missing or not self.llm_gateway.has_budget:
+            return results
+
+        prompt = (
+            "You are the Voyshield JS/JSON Bundle Classifier Agent (Tier 1). "
+            "For each API route below, return ONLY a JSON array of objects with keys: "
+            "path_template, business_domain (auth|payment|refund|booking|admin|supplier|search|debug|general), "
+            "data_classes (array from PII, PASSPORT, CARD, MONEY, FARE, TOKEN, ADMIN), "
+            "auth_expected (boolean), owner_team (string).\nRoutes:\n"
+            + json.dumps(missing[:40], separators=(",", ":"))
+        )
+        parsed = self.llm_gateway.generate_json(prompt, tier=1)
+        if not isinstance(parsed, list):
+            return results
+
+        for item in parsed:
+            if not isinstance(item, dict):
+                continue
+            path_tpl = str(item.get("path_template") or "").strip()
+            if not path_tpl:
+                continue
+            fallback = self.classify_route(path_tpl)
+            domain = str(item.get("business_domain") or fallback[0]).lower()
+            raw_classes = item.get("data_classes")
+            data_classes = (
+                sorted({str(c).upper() for c in raw_classes if str(c).strip()})
+                if isinstance(raw_classes, list)
+                else fallback[1]
+            )
+            auth_expected = (
+                bool(item["auth_expected"])
+                if isinstance(item.get("auth_expected"), bool)
+                else fallback[2]
+            )
+            owner_team = str(item.get("owner_team") or fallback[3])
+            classified = (domain, data_classes, auth_expected, owner_team)
+            self._classification_cache[path_tpl] = classified
+            results[path_tpl] = classified
+        return results
 
     @staticmethod
     def classify_route(path_template: str) -> tuple[str, list[str], bool, str]:
@@ -196,9 +262,12 @@ class JSBundleParser:
 
     def to_endpoint_nodes(self, parsed_routes: list[ParsedRoute]) -> list[EndpointNode]:
         """Convert ParsedRoute items into classified EndpointNode models."""
+        classifications = self.classify_routes_with_llm(parsed_routes)
         nodes: list[EndpointNode] = []
         for route in parsed_routes:
-            domain, data_classes, auth_expected, owner_team = self.classify_route(route.path_template)
+            domain, data_classes, auth_expected, owner_team = classifications.get(
+                route.path_template, self.classify_route(route.path_template)
+            )
             params: dict[str, Any] = {}
             if route.query_keys:
                 params["query"] = {k: "string" for k in route.query_keys}

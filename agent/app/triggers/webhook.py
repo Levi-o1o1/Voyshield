@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 
 from fastapi import APIRouter
@@ -12,6 +13,7 @@ from agent.app.graph.store import KnowledgeGraphStore
 from agent.app.pipeline.events import event_bus
 from agent.app.pipeline.retest import AutoRetestRunner
 from agent.app.pipeline.runner import ScanPipeline
+from agent.app.planners.llm_client import LLMGateway
 from agent.app.safety.http_client import SafeHttpClient
 from agent.app.safety.vault import CredentialVault
 
@@ -35,8 +37,63 @@ class DeployWebhookPayload(BaseModel):
 class ChangeTriggerService:
     """Detects deploy and JS bundle changes and emits a structured ChangeDelta."""
 
-    def __init__(self, watcher: BundleWatcher | None = None) -> None:
+    def __init__(
+        self,
+        watcher: BundleWatcher | None = None,
+        *,
+        llm_gateway: LLMGateway | None = None,
+    ) -> None:
         self.watcher = watcher or BundleWatcher()
+        self.llm_gateway = llm_gateway or LLMGateway()
+
+    def _analyze_deploy_with_llm(
+        self,
+        payload: DeployWebhookPayload,
+        known_routes: list[str],
+        combined_added: list[str],
+        modified: list[str],
+    ) -> tuple[list[str], list[str]]:
+        """Use Tier 1 LLM to infer additional impacted routes and risk hints from deploy context."""
+        if not self.llm_gateway.has_budget:
+            return modified, []
+        if not (payload.release_notes or payload.changed_files):
+            return modified, []
+
+        prompt = (
+            "You are the Voyshield Deployment Analysis Agent. Given a deploy webhook's "
+            "release notes, changed files, and known API routes, identify which known "
+            "routes may be impacted and return ONLY a JSON object with keys: "
+            "impacted_routes (array of route paths), risk_summary (short string).\n"
+            + json.dumps(
+                {
+                    "deploy_id": payload.deploy_id,
+                    "release_notes": payload.release_notes,
+                    "changed_files": payload.changed_files[:30],
+                    "added_routes": combined_added,
+                    "modified_routes": modified,
+                    "known_routes": known_routes[:50],
+                },
+                separators=(",", ":"),
+            )
+        )
+        parsed = self.llm_gateway.generate_json(prompt, tier=1)
+        if not isinstance(parsed, dict):
+            return modified, []
+
+        inferred_routes = parsed.get("impacted_routes")
+        extra_modified = set(modified)
+        known_set = set(known_routes)
+        if isinstance(inferred_routes, list):
+            for route in inferred_routes:
+                norm = parameterize_path(str(route))
+                if norm in known_set or norm.startswith("/"):
+                    extra_modified.add(norm)
+
+        extra_hints: list[str] = []
+        summary = parsed.get("risk_summary")
+        if isinstance(summary, str) and summary.strip():
+            extra_hints.append(f"[LLM Deploy Agent] {summary.strip()}")
+        return sorted(extra_modified), extra_hints
 
     async def process_deploy(
         self,
@@ -61,12 +118,17 @@ class ChangeTriggerService:
             | {parameterize_path(r) for r in payload.added_routes}
         )
         modified = sorted({parameterize_path(r) for r in payload.modified_routes})
+        known_routes = sorted({ep.path_template for ep in store.list_endpoints()})
+        modified, llm_hints = self._analyze_deploy_with_llm(
+            payload, known_routes, combined_added, modified
+        )
         unseen_logs = self.watcher.find_unseen_log_routes(store, log_routes)
 
         hints: list[str] = []
         if payload.release_notes:
             hints.append(payload.release_notes)
         hints.extend(payload.changed_files)
+        hints.extend(llm_hints)
 
         requires_full_recon = store.is_empty()
 
