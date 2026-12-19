@@ -54,20 +54,20 @@ export default function Inventory({
   const filters: Filter[] = ["ALL", "ACTIVE", "ZOMBIE", "SHADOW"];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <Panel
         title="Business Flow Map"
         subtitle="Watched multi-step travel flows from the Knowledge Graph"
       >
         {flows.length === 0 ? (
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-[#606060]">
             No flow edges yet. Run a baseline scan with recon enabled.
           </p>
         ) : (
           <div className="space-y-4">
             {flows.map((flow) => (
               <div key={flow.name}>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-slate-400">
+                <p className="mb-2 text-xs font-medium uppercase tracking-[0.08em] text-[#606060]">
                   {flow.name}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
@@ -76,11 +76,11 @@ export default function Inventory({
                       key={`${flow.name}-${edge.id ?? idx}`}
                       className="flex items-center gap-2"
                     >
-                      <span className="rounded-lg border border-slate-700 bg-slate-950/70 px-2.5 py-1.5 font-mono text-[11px] text-cyan-200">
+                      <span className="rounded-lg border border-[#e0e0df] bg-[#f7f6f6] px-2.5 py-1.5 font-mono text-[11px] text-[#201f20]">
                         {pathOf(edge.to_endpoint_id)}
                       </span>
                       {idx < flow.edges.length - 1 && (
-                        <span className="text-slate-500">→</span>
+                        <span className="text-[#606060]">→</span>
                       )}
                     </span>
                   ))}
@@ -89,12 +89,12 @@ export default function Inventory({
             ))}
           </div>
         )}
-        <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-800 pt-4">
+        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[#e0e0df] pt-4">
           <a
             href={openApiUrl("json")}
             target="_blank"
             rel="noreferrer"
-            className="rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-cyan-400"
+            className="rounded-full bg-[#2e5bff] px-4 py-1.5 text-xs font-medium text-[#fcfcfd] transition hover:bg-[#234be0]"
           >
             Download OpenAPI 3.0 JSON
           </a>
@@ -102,11 +102,11 @@ export default function Inventory({
             href={openApiUrl("yaml")}
             target="_blank"
             rel="noreferrer"
-            className="rounded-lg border border-slate-600 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-cyan-400 hover:text-cyan-200"
+            className="rounded-full border border-[#e0e0df] bg-[#ffffff] px-4 py-1.5 text-xs font-medium text-[#201f20] transition hover:bg-[#f7f6f6]"
           >
             Download OpenAPI YAML
           </a>
-          <span className="ml-auto self-center text-[11px] text-slate-500">
+          <span className="ml-auto text-xs text-[#606060]">
             {graph?.node_count ?? 0} endpoints · {graph?.edge_count ?? 0} flow edges
           </span>
         </div>
@@ -120,7 +120,7 @@ export default function Inventory({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Filter path, owner, domain…"
-            className="w-56 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100 outline-none placeholder:text-slate-500 focus:border-cyan-400"
+            className="w-60 rounded-full border border-[#e0e0df] bg-[#ffffff] px-4 py-1.5 text-xs text-[#201f20] outline-none placeholder:text-[#606060] focus:border-[#2e5bff]"
           />
         }
       >
@@ -130,72 +130,74 @@ export default function Inventory({
               key={key}
               type="button"
               onClick={() => setFilter(key)}
-              className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+              className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
                 filter === key
-                  ? "border-cyan-400 bg-cyan-500/15 text-cyan-200"
-                  : "border-slate-700 text-slate-300 hover:border-slate-500"
+                  ? "border-[#2e5bff] bg-[#2e5bff] text-[#fcfcfd]"
+                  : "border-[#e0e0df] bg-[#ffffff] text-[#494949] hover:bg-[#f7f6f6]"
               }`}
             >
               {key}
               {key !== "ALL" && (
-                <span className="ml-1.5 text-slate-400">{counts[key] ?? 0}</span>
+                <span className={`ml-1.5 ${filter === key ? "text-[#fcfcfd]/80" : "text-[#606060]"}`}>
+                  {counts[key] ?? 0}
+                </span>
               )}
             </button>
           ))}
         </div>
         {endpoints.length === 0 ? (
-          <p className="text-sm text-slate-400">No endpoints match this view.</p>
+          <p className="text-sm text-[#606060]">No endpoints match this view.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-left text-xs">
-              <thead className="text-[11px] uppercase tracking-wider text-slate-400">
-                <tr className="border-b border-slate-800">
-                  <th className="pb-2 pr-4 font-medium">Method</th>
-                  <th className="pb-2 pr-4 font-medium">Path</th>
-                  <th className="pb-2 pr-4 font-medium">Status</th>
-                  <th className="pb-2 pr-4 font-medium">Domain</th>
-                  <th className="pb-2 pr-4 font-medium">Owner</th>
-                  <th className="pb-2 pr-4 font-medium">Last seen</th>
-                  <th className="pb-2 pr-4 font-medium">Unauth</th>
-                  <th className="pb-2 pr-4 font-medium">Data classes</th>
-                  <th className="pb-2 font-medium">Recommended action</th>
+              <thead className="text-[11px] uppercase tracking-wider text-[#606060]">
+                <tr className="border-b border-[#e0e0df]">
+                  <th className="pb-2.5 pr-4 font-medium">Method</th>
+                  <th className="pb-2.5 pr-4 font-medium">Path</th>
+                  <th className="pb-2.5 pr-4 font-medium">Status</th>
+                  <th className="pb-2.5 pr-4 font-medium">Domain</th>
+                  <th className="pb-2.5 pr-4 font-medium">Owner</th>
+                  <th className="pb-2.5 pr-4 font-medium">Last seen</th>
+                  <th className="pb-2.5 pr-4 font-medium">Unauth</th>
+                  <th className="pb-2.5 pr-4 font-medium">Data classes</th>
+                  <th className="pb-2.5 font-medium">Recommended action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70">
+              <tbody className="divide-y divide-[#e0e0df]">
                 {endpoints.map((ep: EndpointNode) => (
-                  <tr key={ep.id} className="align-top text-slate-300">
-                    <td className="py-2 pr-4">
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-200">
+                  <tr key={ep.id} className="align-top text-[#494949]">
+                    <td className="py-2.5 pr-4">
+                      <span className="rounded bg-[#f7f6f6] border border-[#e0e0df] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#201f20]">
                         {ep.method}
                       </span>
                     </td>
-                    <td className="py-2 pr-4 font-mono text-[11px] text-cyan-100">
+                    <td className="py-2.5 pr-4 font-mono text-[11px] text-[#201f20]">
                       {ep.path_template}
                     </td>
-                    <td className="py-2 pr-4">
+                    <td className="py-2.5 pr-4">
                       <InventoryBadge status={ep.inventory_status} />
                     </td>
-                    <td className="py-2 pr-4">{ep.business_domain}</td>
-                    <td className="py-2 pr-4">{ep.owner_team}</td>
-                    <td className="py-2 pr-4 tabular-nums text-slate-400">
+                    <td className="py-2.5 pr-4">{ep.business_domain}</td>
+                    <td className="py-2.5 pr-4">{ep.owner_team}</td>
+                    <td className="py-2.5 pr-4 tabular-nums text-[#606060]">
                       {ep.last_seen_traffic ?? "—"}
                     </td>
-                    <td className="py-2 pr-4">
+                    <td className="py-2.5 pr-4">
                       {ep.unauth_reachable ? (
-                        <span className="font-semibold text-rose-300">yes</span>
+                        <span className="font-medium text-[#991b1b]">yes</span>
                       ) : (
-                        <span className="text-slate-500">no</span>
+                        <span className="text-[#606060]">no</span>
                       )}
                     </td>
-                    <td className="py-2 pr-4">
+                    <td className="py-2.5 pr-4">
                       <div className="flex flex-wrap gap-1">
                         {ep.data_classes.length === 0 ? (
-                          <span className="text-slate-500">—</span>
+                          <span className="text-[#606060]">—</span>
                         ) : (
                           ep.data_classes.map((dc) => (
                             <span
                               key={dc}
-                              className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300"
+                              className="rounded border border-[#e0e0df] bg-[#f7f6f6] px-1.5 py-0.5 text-[10px] text-[#494949]"
                             >
                               {dc}
                             </span>
@@ -203,9 +205,9 @@ export default function Inventory({
                         )}
                       </div>
                     </td>
-                    <td className="py-2 text-slate-300">
+                    <td className="py-2.5 text-[#494949]">
                       {ep.recommended_action ? (
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-amber-200">
+                        <span className="rounded border border-[#e0e0df] bg-[#f7f6f6] px-2 py-0.5 font-mono text-[10px] text-[#201f20]">
                           {ep.recommended_action}
                         </span>
                       ) : (

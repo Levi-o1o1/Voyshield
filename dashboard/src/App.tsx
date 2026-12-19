@@ -3,6 +3,7 @@ import { apiGet, apiPost, streamUrl } from "./api";
 import AuditDemo from "./components/AuditDemo";
 import Findings from "./components/Findings";
 import Inventory from "./components/Inventory";
+import LandingPage, { VoyshieldMark } from "./components/LandingPage";
 import LiveFeed from "./components/LiveFeed";
 import Overview from "./components/Overview";
 import type {
@@ -23,6 +24,7 @@ import type {
 } from "./types";
 
 type TabId = "overview" | "live" | "inventory" | "findings" | "audit";
+type ViewMode = "landing" | "dashboard";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "overview", label: "Overview" },
@@ -35,6 +37,10 @@ const TABS: { id: TabId; label: string }[] = [
 const AUDIT_PAGE_SIZE = 25;
 
 export default function App() {
+  const [view, setView] = useState<ViewMode>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("view") === "dashboard" ? "dashboard" : "landing";
+  });
   const [tab, setTab] = useState<TabId>("overview");
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [health, setHealth] = useState<HealthResponse | null>(null);
@@ -57,16 +63,18 @@ export default function App() {
 
   const logActivity = useCallback(
     (stage: string, message: string, tone: ActivityItem["tone"] = "info") => {
-      setActivity((prev) => [
-        {
-          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          at: new Date().toISOString(),
-          stage,
-          message,
-          tone,
-        },
-        ...prev,
-      ].slice(0, 50));
+      setActivity((prev) =>
+        [
+          {
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            at: new Date().toISOString(),
+            stage,
+            message,
+            tone,
+          },
+          ...prev,
+        ].slice(0, 50),
+      );
     },
     [],
   );
@@ -121,16 +129,19 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (view !== "dashboard") return;
     void refresh();
     const timer = window.setInterval(() => void refresh(), 5000);
     return () => window.clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, view]);
 
   useEffect(() => {
+    if (view !== "dashboard") return;
     void refresh();
-  }, [auditOffset, refresh]);
+  }, [auditOffset, refresh, view]);
 
   useEffect(() => {
+    if (view !== "dashboard") return;
     let socket: WebSocket | null = null;
     let retry: number | null = null;
     let closed = false;
@@ -181,7 +192,7 @@ export default function App() {
       if (retry !== null) window.clearTimeout(retry);
       socket?.close();
     };
-  }, [refresh]);
+  }, [refresh, view]);
 
   const runAction = async (
     key: string,
@@ -260,132 +271,164 @@ export default function App() {
     [approvals],
   );
 
+  const openDashboard = (targetTab: TabId = "overview") => {
+    setTab(targetTab);
+    setView("dashboard");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleRunDemoScan = () => {
+    setTab("audit");
+    setView("dashboard");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    void handleBaseline();
+  };
+
+  if (view === "landing") {
+    return (
+      <LandingPage
+        onOpenDashboard={openDashboard}
+        onRunDemoScan={handleRunDemoScan}
+      />
+    );
+  }
+
   return (
-    <div className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6 lg:px-8">
-      <header className="mb-6 flex flex-col gap-4 border-b border-slate-800 pb-5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 to-violet-500 text-lg font-black text-slate-950">
-            V
-          </div>
-          <div>
-            <h1 className="text-lg font-black tracking-tight text-slate-50">
-              Voyshield
-              <span className="ml-2 text-xs font-medium uppercase tracking-[0.2em] text-cyan-300">
-                Agentic Real-Time DAST
+    <div className="min-h-screen bg-[#ffffff] text-[#201f20]">
+      <header className="sticky top-0 z-40 border-b border-[#e0e0df] bg-[#ffffff]/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-[72px] max-w-[1200px] items-center justify-between gap-4 px-6">
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setView("landing")}
+              className="flex items-center gap-2.5 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2e5bff]"
+            >
+              <VoyshieldMark className="h-7 w-7" />
+              <span className="text-[19px] font-medium tracking-[-0.02em] text-[#201f20]">
+                Voyshield
               </span>
-            </h1>
-            <p className="text-xs text-slate-400">
-              Live security operations dashboard · target{" "}
-              <span className="font-mono text-slate-300">VoyageMock</span>
-            </p>
+            </button>
+            <span className="hidden border-l border-[#e0e0df] pl-4 text-xs font-medium text-[#606060] sm:inline">
+              Live Operations · Target <span className="font-mono text-[#201f20]">VoyageMock</span>
+            </span>
           </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold ${
-              connected
-                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-                : "border-slate-700 bg-slate-900 text-slate-400"
-            }`}
-          >
+
+          <div className="flex flex-wrap items-center gap-2">
             <span
-              className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-emerald-400" : "bg-slate-500"}`}
-            />
-            {connected ? "Live stream connected" : "Polling mode"}
-          </span>
-          <span
-            className={`inline-flex rounded-full border px-3 py-1 text-[11px] font-semibold ${
-              pendingCount > 0
-                ? "border-amber-500/40 bg-amber-500/10 text-amber-200"
-                : "border-slate-700 bg-slate-900 text-slate-400"
-            }`}
-          >
-            {pendingCount} pending approval{pendingCount === 1 ? "" : "s"}
-          </span>
-          <button
-            type="button"
-            onClick={() => void refresh()}
-            className="rounded-lg border border-slate-700 px-3 py-1 text-[11px] font-semibold text-slate-300 transition hover:border-cyan-400 hover:text-cyan-200"
-          >
-            Refresh
-          </button>
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium ${
+                connected
+                  ? "border-[#047857]/30 bg-[#047857]/10 text-[#065f46]"
+                  : "border-[#e0e0df] bg-[#f7f6f6] text-[#606060]"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-[#047857]" : "bg-[#606060]"}`}
+              />
+              {connected ? "Live stream" : "Polling"}
+            </span>
+            <span
+              className={`hidden rounded-full border px-3 py-1 text-[11px] font-medium sm:inline-flex ${
+                pendingCount > 0
+                  ? "border-[#b45309]/30 bg-[#b45309]/10 text-[#92400e]"
+                  : "border-[#e0e0df] bg-[#f7f6f6] text-[#606060]"
+              }`}
+            >
+              {pendingCount} pending
+            </span>
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="rounded-full border border-[#e0e0df] bg-[#ffffff] px-3.5 py-1.5 text-xs font-medium text-[#201f20] transition hover:bg-[#f7f6f6]"
+            >
+              Refresh
+            </button>
+            <button
+              type="button"
+              onClick={() => setView("landing")}
+              className="rounded-full bg-[#2e5bff] px-4 py-1.5 text-xs font-medium text-[#fcfcfd] transition hover:bg-[#234be0]"
+            >
+              Overview Site
+            </button>
+          </div>
         </div>
       </header>
 
-      {error && (
-        <div className="mb-5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
-          {error}
-        </div>
-      )}
+      <div className="mx-auto max-w-[1200px] px-6 py-8">
+        {error && (
+          <div className="mb-6 rounded-lg border border-[#b91c1c]/30 bg-[#b91c1c]/10 px-4 py-3 text-xs text-[#991b1b]">
+            {error}
+          </div>
+        )}
 
-      <nav className="mb-6 flex flex-wrap gap-2">
-        {TABS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={`rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
-              tab === item.id
-                ? "border-cyan-400 bg-cyan-500/15 text-cyan-200"
-                : "border-slate-800 bg-slate-900/50 text-slate-300 hover:border-slate-600"
-            }`}
-          >
-            {item.label}
-            {item.id === "live" && pendingCount > 0 && (
-              <span className="ml-1.5 rounded-full bg-amber-400 px-1.5 text-[10px] font-bold text-slate-950">
-                {pendingCount}
-              </span>
-            )}
-          </button>
-        ))}
-      </nav>
+        <nav className="mb-8 flex flex-wrap gap-2 border-b border-[#e0e0df] pb-5" aria-label="Dashboard sections">
+          {TABS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`rounded-full border px-4 py-2 text-xs font-medium transition ${
+                tab === item.id
+                  ? "border-[#2e5bff] bg-[#2e5bff] text-[#fcfcfd]"
+                  : "border-[#e0e0df] bg-[#ffffff] text-[#494949] hover:bg-[#f7f6f6] hover:text-[#201f20]"
+              }`}
+            >
+              {item.label}
+              {item.id === "live" && pendingCount > 0 && (
+                <span className="ml-1.5 rounded-full bg-[#ffffff] px-1.5 py-0.5 text-[10px] font-semibold text-[#2e5bff]">
+                  {pendingCount}
+                </span>
+              )}
+            </button>
+          ))}
+        </nav>
 
-      {tab === "overview" && (
-        <Overview
-          metrics={metrics}
-          health={health}
-          inventory={inventory}
-          runs={runs}
-        />
-      )}
-      {tab === "live" && (
-        <LiveFeed
-          health={health}
-          approvals={approvals}
-          events={events}
-          activity={activity}
-          busy={busy}
-          onApprove={(id) => void handleDecide(id, "approve")}
-          onReject={(id) => void handleDecide(id, "reject")}
-        />
-      )}
-      {tab === "inventory" && <Inventory graph={graph} inventory={inventory} />}
-      {tab === "findings" && (
-        <Findings
-          findings={findings}
-          tickets={tickets}
-          busy={busy}
-          onRetest={(id) => void handleRetest(id)}
-        />
-      )}
-      {tab === "audit" && (
-        <AuditDemo
-          audit={audit}
-          pageSize={AUDIT_PAGE_SIZE}
-          onPage={setAuditOffset}
-          busy={busy}
-          patchFlag={patchFlag}
-          onPatchFlagChange={setPatchFlag}
-          onBaseline={() => void handleBaseline()}
-          onSimulateDeploy={() => void handleDeploy()}
-          onSimulatePatch={() => void handlePatch()}
-        />
-      )}
+        {tab === "overview" && (
+          <Overview
+            metrics={metrics}
+            health={health}
+            inventory={inventory}
+            runs={runs}
+          />
+        )}
+        {tab === "live" && (
+          <LiveFeed
+            health={health}
+            approvals={approvals}
+            events={events}
+            activity={activity}
+            busy={busy}
+            onApprove={(id) => void handleDecide(id, "approve")}
+            onReject={(id) => void handleDecide(id, "reject")}
+          />
+        )}
+        {tab === "inventory" && <Inventory graph={graph} inventory={inventory} />}
+        {tab === "findings" && (
+          <Findings
+            findings={findings}
+            tickets={tickets}
+            busy={busy}
+            onRetest={(id) => void handleRetest(id)}
+          />
+        )}
+        {tab === "audit" && (
+          <AuditDemo
+            audit={audit}
+            pageSize={AUDIT_PAGE_SIZE}
+            onPage={setAuditOffset}
+            busy={busy}
+            patchFlag={patchFlag}
+            onPatchFlagChange={setPatchFlag}
+            onBaseline={() => void handleBaseline()}
+            onSimulateDeploy={() => void handleDeploy()}
+            onSimulatePatch={() => void handlePatch()}
+          />
+        )}
 
-      <footer className="mt-8 border-t border-slate-900 pt-4 text-[11px] text-slate-500">
-        All outbound traffic flows through SafeHttpClient · audit records are
-        PII-redacted · Human-in-the-Loop gate pauses payment-path mutations.
-      </footer>
+        <footer className="mt-12 border-t border-[#e0e0df] pt-5 text-xs text-[#606060]">
+          All outbound traffic flows through SafeHttpClient · audit records are
+          PII-redacted · Human-in-the-Loop gate pauses payment-path mutations.
+        </footer>
+      </div>
     </div>
   );
 }

@@ -83,7 +83,7 @@ export default function Findings({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search findings…"
-            className="w-48 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100 outline-none placeholder:text-slate-500 focus:border-cyan-400"
+            className="w-48 rounded-full border border-[#e0e0df] bg-[#ffffff] px-4 py-1.5 text-xs text-[#201f20] outline-none placeholder:text-[#606060] focus:border-[#2e5bff]"
           />
           <select
             value={statusFilter}
@@ -92,7 +92,7 @@ export default function Findings({
                 e.target.value as "ALL" | "OPEN" | "VERIFIED_FIXED",
               )
             }
-            className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-200 outline-none focus:border-cyan-400"
+            className="rounded-full border border-[#e0e0df] bg-[#ffffff] px-3 py-1.5 text-xs text-[#201f20] outline-none focus:border-[#2e5bff]"
           >
             <option value="ALL">All statuses</option>
             <option value="OPEN">OPEN</option>
@@ -101,7 +101,7 @@ export default function Findings({
           <select
             value={severityFilter}
             onChange={(e) => setSeverityFilter(e.target.value)}
-            className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-200 outline-none focus:border-cyan-400"
+            className="rounded-full border border-[#e0e0df] bg-[#ffffff] px-3 py-1.5 text-xs text-[#201f20] outline-none focus:border-[#2e5bff]"
           >
             <option value="ALL">All severities</option>
             <option value="CRITICAL">CRITICAL</option>
@@ -113,7 +113,7 @@ export default function Findings({
       }
     >
       {visible.length === 0 ? (
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-[#606060]">
           No verified findings yet. Approve a pending action or run a scan.
         </p>
       ) : (
@@ -125,46 +125,46 @@ export default function Findings({
             return (
               <article
                 key={finding.finding_id}
-                className="rounded-xl border border-slate-800 bg-slate-950/50"
+                className="rounded-lg border border-[#e0e0df] bg-[#f7f6f6]"
               >
                 <div className="flex flex-col gap-3 p-4 lg:flex-row lg:items-start lg:justify-between">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <SeverityBadge severity={finding.severity} />
                       <StatusBadge status={finding.status} />
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                      <span className="rounded border border-[#e0e0df] bg-[#ffffff] px-2 py-0.5 font-mono text-[10px] text-[#494949]">
                         {finding.vuln_class}
                       </span>
-                      <span className="rounded bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-violet-300">
+                      <span className="rounded-full bg-[#2e5bff]/10 px-2.5 py-0.5 text-[10px] font-medium text-[#2e5bff]">
                         business impact {finding.business_impact_score.toFixed(1)}/10
                       </span>
                     </div>
-                    <h3 className="mt-2 text-sm font-bold text-slate-100">
+                    <h3 className="mt-2.5 text-sm font-medium text-[#201f20]">
                       {finding.title}
                     </h3>
-                    <p className="mt-1 font-mono text-[11px] text-cyan-200">
+                    <p className="mt-1 font-mono text-[11px] text-[#2e5bff]">
                       {finding.method.toUpperCase()} {finding.endpoint_id}
                     </p>
-                    <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-slate-400">
+                    <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-[#494949]">
                       <span>
-                        <span className="text-slate-500">OWASP:</span>{" "}
+                        <span className="text-[#606060]">OWASP:</span>{" "}
                         {finding.owasp_api_category}
                       </span>
                       <span>
-                        <span className="text-slate-500">Owner:</span>{" "}
+                        <span className="text-[#606060]">Owner:</span>{" "}
                         {finding.owner_team}
                       </span>
                       <span>
-                        <span className="text-slate-500">Root param:</span>{" "}
+                        <span className="text-[#606060]">Root param:</span>{" "}
                         {finding.root_param || "n/a"}
                       </span>
                       <span>
-                        <span className="text-slate-500">Verified:</span>{" "}
+                        <span className="text-[#606060]">Verified:</span>{" "}
                         {formatTime(finding.verified_at)}
                       </span>
                       {finding.retested_at && (
                         <span>
-                          <span className="text-slate-500">Retested:</span>{" "}
+                          <span className="text-[#606060]">Retested:</span>{" "}
                           {formatTime(finding.retested_at)}
                         </span>
                       )}
@@ -177,7 +177,7 @@ export default function Findings({
                       onClick={() =>
                         setExpanded(isExpanded ? null : finding.finding_id)
                       }
-                      className="rounded-lg border border-slate-600 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-slate-400 hover:bg-slate-800"
+                      className="rounded-full border border-[#e0e0df] bg-[#ffffff] px-4 py-1.5 text-xs font-medium text-[#201f20] transition hover:bg-[#f7f6f6]"
                     >
                       {isExpanded ? "Hide details" : "Details & PoC"}
                     </button>
@@ -185,54 +185,54 @@ export default function Findings({
                       type="button"
                       disabled={busy !== null}
                       onClick={() => onRetest(finding.finding_id)}
-                      className="rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="rounded-full bg-[#2e5bff] px-4 py-1.5 text-xs font-medium text-[#fcfcfd] transition hover:bg-[#234be0] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       Retest Now
                     </button>
                   </div>
                 </div>
 
-                <div className="border-t border-slate-800 px-4 py-3">
-                  <p className="text-xs text-slate-300">
+                <div className="border-t border-[#e0e0df] bg-[#ffffff] px-4 py-3">
+                  <p className="text-xs text-[#494949]">
                     {finding.business_context_reason}
                   </p>
                   {ticket && (
-                    <p className="mt-1 text-[11px] text-slate-500">
+                    <p className="mt-1 text-[11px] text-[#606060]">
                       {ticket.impact}
                     </p>
                   )}
                   {finding.status === "VERIFIED_FIXED" ? (
-                    <p className="mt-2 inline-flex rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                    <p className="mt-2 inline-flex rounded-full border border-[#047857]/30 bg-[#047857]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#065f46]">
                       Auto-Retest confirmed the fix at {formatTime(finding.retested_at)}
                     </p>
                   ) : null}
                 </div>
 
                 {isExpanded && (
-                  <div className="space-y-4 border-t border-slate-800 p-4">
+                  <div className="space-y-4 border-t border-[#e0e0df] bg-[#ffffff] p-4 rounded-b-lg">
                     <div>
                       <div className="mb-1.5 flex items-center justify-between">
-                        <h4 className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">
+                        <h4 className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#606060]">
                           Replayable curl PoC
                         </h4>
                         <button
                           type="button"
                           onClick={() => copy(finding.finding_id, curl)}
-                          className="rounded-md border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300 transition hover:border-cyan-400 hover:text-cyan-200"
+                          className="rounded-full border border-[#e0e0df] px-3 py-0.5 text-[11px] font-medium text-[#201f20] transition hover:bg-[#f7f6f6]"
                         >
                           {copied === finding.finding_id ? "Copied!" : "Copy curl"}
                         </button>
                       </div>
-                      <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-emerald-200">
+                      <pre className="overflow-x-auto rounded-lg border border-[#e0e0df] bg-[#141314] p-3.5 font-mono text-[11px] leading-relaxed text-[#fcfcfd]">
 {curl || "No curl captured"}
                       </pre>
                     </div>
                     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                       <div>
-                        <h4 className="mb-1.5 text-[11px] font-semibold uppercase tracking-widest text-slate-400">
+                        <h4 className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#606060]">
                           PII-redacted evidence
                         </h4>
-                        <pre className="max-h-56 overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] text-slate-300">
+                        <pre className="max-h-56 overflow-auto rounded-lg border border-[#e0e0df] bg-[#f7f6f6] p-3 font-mono text-[11px] text-[#201f20]">
 {JSON.stringify(
   ticket?.redacted_evidence ?? finding.proof?.redacted_evidence ?? {
     oracle_match: finding.proof?.oracle_match,
@@ -244,10 +244,10 @@ export default function Findings({
                         </pre>
                       </div>
                       <div>
-                        <h4 className="mb-1.5 text-[11px] font-semibold uppercase tracking-widest text-slate-400">
+                        <h4 className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#606060]">
                           Suggested fix
                         </h4>
-                        <p className="rounded-lg border border-slate-800 bg-slate-950 p-3 text-xs leading-relaxed text-slate-300">
+                        <p className="rounded-lg border border-[#e0e0df] bg-[#f7f6f6] p-3 text-xs leading-relaxed text-[#494949]">
                           {finding.suggested_fix}
                         </p>
                       </div>

@@ -4,6 +4,8 @@ export default {
   theme: {
     extend: {
       fontFamily: {
+        sans: ['"Host Grotesk"', "system-ui", "-apple-system", "sans-serif"],
+        display: ['"Host Grotesk"', "system-ui", "-apple-system", "sans-serif"],
         mono: [
           "ui-monospace",
           "SFMono-Regular",
