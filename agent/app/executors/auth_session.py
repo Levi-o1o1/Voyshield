@@ -31,6 +31,15 @@ class AuthSessionExecutor(ExecutorBase):
         if attack == "expired_token":
             hit = await self._expired_token(task)
             return [hit] if hit else []
+        if attack == "token_reuse":
+            hit = await self._token_reuse(task)
+            return [hit] if hit else []
+        if attack == "password_reset":
+            hit = await self._password_reset(task)
+            return [hit] if hit else []
+        if attack == "step_up_auth":
+            hit = await self._step_up_auth(task)
+            return [hit] if hit else []
         return []
 
     async def _unauth(self, task: Tier0Task) -> Any:
@@ -54,6 +63,107 @@ class AuthSessionExecutor(ExecutorBase):
                 "status_code": resp.status_code,
                 "authorization_header_present": False,
                 "route_accessible_unauthenticated": True,
+            },
+        )
+
+    async def _token_reuse(self, task: Tier0Task) -> Any:
+        """Check whether a token remains valid after logout/revocation."""
+        handle = await self.ensure_token("tok_agency_a_sub_agent")
+        if not handle:
+            return None
+        await self.request(
+            "POST",
+            "/auth/logout",
+            token_handle=handle,
+            rule_id=task.rule_id,
+            json={},
+        )
+        resource_id = self.pick_resource_id(task.path_template, agency_id="agency_a")
+        path = self.materialize(task.path_template, resource_id)
+        method = task.method.upper()
+        body: dict[str, Any] | None = {} if method in {"POST", "PUT", "PATCH"} else None
+        resp = await self.request(
+            method,
+            path,
+            token_handle=handle,
+            rule_id=task.rule_id,
+            json=body,
+        )
+        if resp.status_code != 200:
+            return None
+        return make_hit(
+            endpoint_id=task.endpoint_id,
+            method=method,
+            path_template=task.path_template,
+            vuln_class="AUTH",
+            root_param="authorization",
+            rule_id=task.rule_id,
+            confidence=0.90,
+            evidence={
+                "status_code": resp.status_code,
+                "token_reused_after_logout": True,
+            },
+        )
+
+    async def _password_reset(self, task: Tier0Task) -> Any:
+        """Check for predictable/reusable password-reset tokens or missing token binding."""
+        path = self.materialize(task.path_template, "1001")
+        method = task.method.upper()
+        resp = await self.request(
+            method,
+            path,
+            rule_id=task.rule_id,
+            json={
+                "email": "subagent@agency-a.test",
+                "reset_token": "000000",
+                "new_password": "ResetProbePass1!",
+            },
+        )
+        if resp.status_code != 200:
+            return None
+        return make_hit(
+            endpoint_id=task.endpoint_id,
+            method=method,
+            path_template=task.path_template,
+            vuln_class="AUTH",
+            root_param="reset_token",
+            rule_id=task.rule_id,
+            confidence=0.90,
+            evidence={
+                "status_code": resp.status_code,
+                "predictable_or_unbound_reset_token": True,
+            },
+        )
+
+    async def _step_up_auth(self, task: Tier0Task) -> Any:
+        """Check whether sensitive/admin mutations succeed without step-up MFA headers."""
+        handle = await self.ensure_token("tok_agency_a_admin")
+        if not handle:
+            return None
+        resource_id = self.pick_resource_id(task.path_template, agency_id="agency_a")
+        path = self.materialize(task.path_template, resource_id)
+        method = task.method.upper()
+        body: dict[str, Any] | None = {} if method in {"POST", "PUT", "PATCH"} else None
+        resp = await self.request(
+            method,
+            path,
+            token_handle=handle,
+            rule_id=task.rule_id,
+            json=body,
+        )
+        if resp.status_code != 200:
+            return None
+        return make_hit(
+            endpoint_id=task.endpoint_id,
+            method=method,
+            path_template=task.path_template,
+            vuln_class="AUTH",
+            root_param="x-step-up-token",
+            rule_id=task.rule_id,
+            confidence=0.85,
+            evidence={
+                "status_code": resp.status_code,
+                "missing_step_up_auth": True,
             },
         )
 

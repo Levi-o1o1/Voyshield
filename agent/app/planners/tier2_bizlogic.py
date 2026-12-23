@@ -19,6 +19,7 @@ MutationType = Literal[
     "SKIP_PAYMENT",
     "DOUBLE_REFUND",
     "COUPON_REUSE",
+    "CANCEL_REBOOK",
 ]
 
 _MUTATION_TEMPLATES: list[dict[str, Any]] = [

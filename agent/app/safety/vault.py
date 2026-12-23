@@ -59,6 +59,41 @@ class CredentialVault:
                 os.getenv("AGENCY_B_AGENT_USER", "agent@agency-b.test"),
                 os.getenv("AGENCY_B_AGENT_PASS", "TestPassB1!"),
             ),
+            (
+                "tok_agency_a_agent",
+                "agency_a",
+                "agent",
+                os.getenv("AGENCY_A_AGENT_USER", "agent@agency-a.test"),
+                os.getenv("AGENCY_A_AGENT_PASS", "TestAgentA1!"),
+            ),
+            (
+                "tok_agency_a_auditor",
+                "agency_a",
+                "auditor",
+                os.getenv("AGENCY_A_AUDITOR_USER", "auditor@agency-a.test"),
+                os.getenv("AGENCY_A_AUDITOR_PASS", "TestAuditA1!"),
+            ),
+            (
+                "tok_agency_b_sub_agent",
+                "agency_b",
+                "sub_agent",
+                os.getenv("AGENCY_B_SUBAGENT_USER", "subagent@agency-b.test"),
+                os.getenv("AGENCY_B_SUBAGENT_PASS", "TestSubB1!"),
+            ),
+            (
+                "tok_agency_b_admin",
+                "agency_b",
+                "agency_admin",
+                os.getenv("AGENCY_B_ADMIN_USER", "admin@agency-b.test"),
+                os.getenv("AGENCY_B_ADMIN_PASS", "TestAdminB1!"),
+            ),
+            (
+                "tok_agency_b_auditor",
+                "agency_b",
+                "auditor",
+                os.getenv("AGENCY_B_AUDITOR_USER", "auditor@agency-b.test"),
+                os.getenv("AGENCY_B_AUDITOR_PASS", "TestAuditB1!"),
+            ),
         ]
         platform_user = os.getenv("PLATFORM_ADMIN_USER", "").strip()
         platform_pass = os.getenv("PLATFORM_ADMIN_PASS", "").strip()

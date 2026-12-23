@@ -23,6 +23,7 @@ class BusinessLogicExecutor(ExecutorBase):
             "SKIP_PAYMENT": self._skip_payment,
             "DOUBLE_REFUND": self._double_refund,
             "COUPON_REUSE": self._coupon_reuse,
+            "CANCEL_REBOOK": self._cancel_rebook,
         }
         handler = handlers.get(mutation)
         if handler is None:
@@ -32,6 +33,57 @@ class BusinessLogicExecutor(ExecutorBase):
             return []
         hit = await handler(plan, handle)
         return [hit] if hit else []
+
+    async def _cancel_rebook(self, plan: FlowMutationPlan, handle: str) -> Any:
+        """Detect cancel -> rebook state-transition / credit-reuse abuse."""
+        booking = await self._create_booking(handle, plan.rule_id)
+        if not booking:
+            return None
+        booking_id = booking.get("booking_id")
+        hold_id = booking.get("hold_id")
+        if not booking_id:
+            return None
+
+        cancel_resp = await self.request(
+            "POST",
+            f"/v3/bookings/{booking_id}/cancel",
+            token_handle=handle,
+            rule_id=plan.rule_id,
+            json={},
+        )
+        if not (200 <= cancel_resp.status_code < 300):
+            return None
+
+        rebook_resp = await self.request(
+            "POST",
+            "/v3/bookings",
+            token_handle=handle,
+            rule_id=plan.rule_id,
+            json={
+                "hold_id": hold_id,
+                "rebook_from": booking_id,
+                "passengers": 1,
+                "passenger_name": "CANARY-T2-REBOOK",
+                "passport_no": "T-T2-0002",
+            },
+        )
+        if not (200 <= rebook_resp.status_code < 300):
+            return None
+
+        return make_hit(
+            endpoint_id=plan.endpoint_id,
+            method="POST",
+            path_template="/v3/bookings",
+            vuln_class="BIZLOGIC",
+            root_param="booking_id",
+            rule_id=plan.rule_id,
+            confidence=0.90,
+            evidence={
+                "mutation": "CANCEL_REBOOK",
+                "cancelled_booking_id": booking_id,
+                "rebook_status_code": rebook_resp.status_code,
+            },
+        )
 
     # ------------------------------------------------------------------
     # Flow helpers
