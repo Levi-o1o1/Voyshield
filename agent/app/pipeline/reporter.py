@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import os
 from typing import Any
 
 from agent.app.graph.models import VerifiedFinding
@@ -148,6 +149,13 @@ class JiraAdapter:
             }
         }
 
+    @staticmethod
+    def is_live_configured() -> bool:
+        return all(
+            bool(os.getenv(k, "").strip())
+            for k in ("JIRA_BASE_URL", "JIRA_EMAIL", "JIRA_API_TOKEN", "JIRA_PROJECT_KEY")
+        )
+
     async def deliver(
         self,
         client: Any,
@@ -165,6 +173,70 @@ class JiraAdapter:
             run_id=run_id,
             agent_name="reporter",
             rule_id="REPORT-JIRA",
+        )
+        return 200 <= resp.status_code < 300
+
+    async def deliver_live(
+        self,
+        client: Any,
+        ticket: dict[str, Any],
+        *,
+        run_id: str = "reporter",
+    ) -> dict[str, Any] | None:
+        """Create a Jira issue via REST API v3 when JIRA_* env vars are configured."""
+        if not self.is_live_configured():
+            return None
+        import base64
+
+        base_url = os.getenv("JIRA_BASE_URL", "").rstrip("/")
+        email = os.getenv("JIRA_EMAIL", "")
+        token = os.getenv("JIRA_API_TOKEN", "")
+        project_key = os.getenv("JIRA_PROJECT_KEY", "")
+        auth_b64 = base64.b64encode(f"{email}:{token}".encode("utf-8")).decode("ascii")
+
+        payload = self.build_payload(ticket)
+        payload["fields"]["project"] = {"key": project_key}
+        sanitized = Redactor.redact_value(payload)
+
+        resp = await client.request(
+            "POST",
+            f"{base_url}/rest/api/3/issue",
+            headers={"Authorization": f"Basic {auth_b64}", "Content-Type": "application/json"},
+            json=sanitized,
+            run_id=run_id,
+            agent_name="reporter",
+            rule_id="REPORT-JIRA-LIVE",
+        )
+        if 200 <= resp.status_code < 300:
+            return resp.json() if resp.text else {"status": resp.status_code}
+        return None
+
+    async def transition_issue(
+        self,
+        client: Any,
+        issue_key: str,
+        transition_id: str,
+        *,
+        run_id: str = "retest",
+    ) -> bool:
+        """Transition a Jira issue (e.g. OPEN -> VERIFIED_FIXED) via REST API v3."""
+        if not self.is_live_configured():
+            return False
+        import base64
+
+        base_url = os.getenv("JIRA_BASE_URL", "").rstrip("/")
+        email = os.getenv("JIRA_EMAIL", "")
+        token = os.getenv("JIRA_API_TOKEN", "")
+        auth_b64 = base64.b64encode(f"{email}:{token}".encode("utf-8")).decode("ascii")
+
+        resp = await client.request(
+            "POST",
+            f"{base_url}/rest/api/3/issue/{issue_key}/transitions",
+            headers={"Authorization": f"Basic {auth_b64}", "Content-Type": "application/json"},
+            json={"transition": {"id": transition_id}},
+            run_id=run_id,
+            agent_name="retest",
+            rule_id="REPORT-JIRA-TRANSITION",
         )
         return 200 <= resp.status_code < 300
 

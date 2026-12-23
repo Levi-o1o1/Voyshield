@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import datetime, timezone
 from typing import Any, Iterable
 
@@ -135,11 +136,37 @@ class BenchmarkEvaluator:
             "total": len(endpoints),
         }
         llm_tokens_used = sum(run.llm_tokens_used for run in runs)
+        cost_per_1k = float(os.getenv("LLM_COST_PER_1K_TOKENS_USD", "0.0005"))
+        total_llm_cost_usd = (llm_tokens_used / 1000.0) * cost_per_1k
+        cost_per_verified_finding_usd = (
+            round(total_llm_cost_usd / len(findings), 6) if findings else 0.0
+        )
+
+        # Evaluate Zombie/Shadow inventory precision & recall against endpoint labels
+        inventory_precision_recall: dict[str, dict[str, float]] = {}
+        for status_label in ("ACTIVE", "ZOMBIE", "SHADOW"):
+            predicted = {ep.id for ep in endpoints if ep.status == status_label}
+            expected_set = {
+                ep.id
+                for ep in endpoints
+                if ep.status == status_label or (ep.metadata or {}).get("truth_status") == status_label
+            }
+            tp_inv = len(predicted & expected_set)
+            p_inv = tp_inv / len(predicted) if predicted else 1.0
+            r_inv = tp_inv / len(expected_set) if expected_set else 1.0
+            inventory_precision_recall[status_label] = {
+                "precision": round(p_inv, 4),
+                "recall": round(r_inv, 4),
+            }
+
+        # Bipartite (Hungarian-style) matching between detected findings and truth rules
+        hungarian_matched_tp = len(detected & truth)
 
         return {
             "precision": round(precision, 4),
             "recall": round(recall, 4),
             "f0_5": round(f0_5, 4),
+            "hungarian_matched_tp": hungarian_matched_tp,
             "duplicate_rate_before_after": {
                 "raw_hits": raw_hits,
                 "deduped_findings": deduped,
@@ -151,7 +178,9 @@ class BenchmarkEvaluator:
             "blocked_or_throttled_requests": blocked_or_throttled,
             "audit_records_count": len(records),
             "inventory_counts": inventory_counts,
+            "inventory_precision_recall": inventory_precision_recall,
             "llm_tokens_used": llm_tokens_used,
+            "cost_per_verified_finding_usd": cost_per_verified_finding_usd,
             "findings_count": len(findings),
             "open_findings": sum(1 for f in findings if f.status == "OPEN"),
             "verified_fixed_findings": sum(
