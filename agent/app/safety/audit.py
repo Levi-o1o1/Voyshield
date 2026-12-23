@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
@@ -41,6 +42,8 @@ class AuditLogger:
         resolved = log_path or os.getenv("AUDIT_LOG_PATH", "./data/audit_log.jsonl")
         self.log_path = Path(resolved)
         self.preview_limit = preview_limit
+        self._lock = threading.Lock()
+        self.malformed_lines = 0
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
 
     def log(
@@ -86,22 +89,29 @@ class AuditLogger:
         )
 
         line = record.model_dump_json() + "\n"
-        with self.log_path.open("a", encoding="utf-8") as fh:
-            fh.write(line)
-            fh.flush()
+        with self._lock:
+            with self.log_path.open("a", encoding="utf-8") as fh:
+                fh.write(line)
+                fh.flush()
 
         return record
 
     def read_records(self, limit: int | None = None) -> list[AuditRecord]:
-        """Read logged audit records from disk (newest last)."""
+        """Read logged audit records from disk (newest last), skipping malformed lines."""
         if not self.log_path.exists():
             return []
         records: list[AuditRecord] = []
-        with self.log_path.open("r", encoding="utf-8") as fh:
-            for line in fh:
-                stripped = line.strip()
-                if stripped:
-                    records.append(AuditRecord.model_validate(json.loads(stripped)))
+        with self._lock:
+            with self.log_path.open("r", encoding="utf-8") as fh:
+                for line in fh:
+                    stripped = line.strip()
+                    if not stripped:
+                        continue
+                    try:
+                        records.append(AuditRecord.model_validate(json.loads(stripped)))
+                    except (json.JSONDecodeError, ValueError):
+                        self.malformed_lines += 1
+                        continue
         if limit is not None and limit > 0:
             return records[-limit:]
         return records

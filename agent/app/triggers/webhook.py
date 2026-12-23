@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from agent.app.graph.models import ChangeDelta, parameterize_path
@@ -15,6 +15,7 @@ from agent.app.pipeline.retest import AutoRetestRunner
 from agent.app.pipeline.runner import ScanPipeline
 from agent.app.planners.llm_client import LLMGateway
 from agent.app.safety.http_client import SafeHttpClient
+from agent.app.safety.scope import ScopeViolationError
 from agent.app.safety.vault import CredentialVault
 
 from .watchers import BundleWatcher
@@ -155,6 +156,8 @@ async def webhook_deploy(payload: DeployWebhookPayload) -> ChangeDelta:
     vault = CredentialVault.from_env()
     try:
         async with SafeHttpClient(vault=vault) as client:
+            if payload.target_url:
+                client.scope_guard.validate(payload.target_url)
             delta = await _default_service.process_deploy(
                 payload,
                 client,
@@ -249,5 +252,7 @@ async def webhook_deploy(payload: DeployWebhookPayload) -> ChangeDelta:
                         }
                     )
             return delta
+    except ScopeViolationError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     finally:
         store.close()

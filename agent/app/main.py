@@ -9,7 +9,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -416,7 +416,10 @@ async def decide_approval_endpoint(
 # Audit logs & metrics
 # ----------------------------------------------------------------------
 @app.get("/api/audit-logs")
-def get_audit_logs(limit: int = 100, offset: int = 0) -> dict[str, Any]:
+def get_audit_logs(
+    limit: int = Query(default=100, ge=0, le=5000),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
     """Return paginated, PII-redacted replayable audit log records."""
     records = AuditLogger().read_records()
     total = len(records)
