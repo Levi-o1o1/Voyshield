@@ -277,3 +277,91 @@ class PlaywrightCrawler:
             "flow_edges": flow_edges,
             "blocked_urls": blocked_urls,
         }
+
+
+def export_har(observations: list[ObservedRequest], output_path: str | Any) -> str:
+    """Export captured ObservedRequest records to a HAR 1.2 JSON file."""
+    from pathlib import Path
+
+    entries = []
+    for obs in observations:
+        entries.append(
+            {
+                "request": {
+                    "method": obs.method.upper(),
+                    "url": obs.url,
+                    "queryString": [{"name": k, "value": ""} for k in obs.query_keys],
+                    "postData": {"text": json.dumps(obs.req_body)} if obs.req_body else {},
+                },
+                "response": {
+                    "status": obs.status,
+                    "content": {
+                        "text": json.dumps(obs.resp_body) if obs.resp_body is not None else "",
+                    },
+                },
+            }
+        )
+    har_doc = {"log": {"version": "1.2", "creator": {"name": "Voyshield", "version": "1.0"}, "entries": entries}}
+    out = Path(output_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(har_doc, indent=2), encoding="utf-8")
+    return str(out)
+
+
+def ingest_har(
+    har_path: str | Any,
+    store: KnowledgeGraphStore,
+    *,
+    scope_guard: ScopeGuard | None = None,
+    flow_name: str = "har_replay",
+) -> dict[str, Any]:
+    """Ingest a HAR 1.2 file into KnowledgeGraphStore as EndpointNodes and FlowEdges."""
+    from pathlib import Path
+
+    data = json.loads(Path(har_path).read_text(encoding="utf-8"))
+    entries = (data.get("log") or {}).get("entries") or []
+    endpoints: dict[str, EndpointNode] = {}
+    seq: list[str] = []
+    blocked: list[str] = []
+
+    for entry in entries:
+        req = entry.get("request") or {}
+        url = str(req.get("url") or "")
+        method = str(req.get("method") or "GET").upper()
+        if not url:
+            continue
+        if scope_guard is not None:
+            try:
+                scope_guard.validate(url)
+            except ScopeViolationError:
+                blocked.append(url)
+                continue
+        parsed = urlparse(url)
+        path_template = parameterize_path(parsed.path or "/")
+        ep_id = make_endpoint_id(method, path_template)
+        if ep_id not in endpoints:
+            node = EndpointNode(
+                id=ep_id,
+                method=method,
+                path_template=path_template,
+                discovered_by=["har_ingest"],
+            )
+            store.upsert_endpoint(node)
+            endpoints[ep_id] = node
+        if not seq or seq[-1] != ep_id:
+            seq.append(ep_id)
+
+    edges: list[FlowEdge] = []
+    for idx in range(len(seq) - 1):
+        edge = store.add_flow_edge(
+            FlowEdge(
+                flow_name=flow_name,
+                step_order=idx + 1,
+                from_endpoint_id=seq[idx],
+                to_endpoint_id=seq[idx + 1],
+                invariants={"source": "har"},
+            )
+        )
+        edges.append(edge)
+
+    return {"endpoints": list(endpoints.values()), "flow_edges": edges, "blocked_urls": blocked}
