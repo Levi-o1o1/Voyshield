@@ -30,6 +30,9 @@ services:
       - ALLOWED_HOSTS=mock-travel-app,localhost,127.0.0.1
       - ALLOW_PRIVATE_TARGET_HOSTS=mock-travel-app
       - GATEWAY_LOGS_PATH=/app/mock_target/sample_logs/gateway_90d.jsonl
+      - ENABLE_ZAP=${ENABLE_ZAP:-false}
+      - ZAP_API_URL=${ZAP_API_URL:-http://zap:8090}
+      - ZAP_API_KEY=${ZAP_API_KEY:-}
     volumes:
       - ./data/db:/app/data
       - ./mock_target/sample_logs:/app/mock_target/sample_logs:ro
@@ -59,6 +62,30 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    networks:
+      - dast_net
+
+  zap:
+    image: ghcr.io/zaproxy/zaproxy:stable
+    container_name: voyshield-zap
+    profiles: ["zap"]
+    command:
+      [
+        "zap.sh",
+        "-daemon",
+        "-host",
+        "0.0.0.0",
+        "-port",
+        "8090",
+        "-config",
+        "api.disablekey=true",
+        "-config",
+        "api.addrs.addr.name=.*",
+        "-config",
+        "api.addrs.addr.regex=true",
+      ]
+    ports:
+      - "8090:8090"
     networks:
       - dast_net
 

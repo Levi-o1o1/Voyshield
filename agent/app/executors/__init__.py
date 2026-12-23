@@ -6,12 +6,15 @@ from .base import ExecutorBase, make_hit
 from .business_logic import BusinessLogicExecutor
 from .data_exposure import DataExposureExecutor
 from .injection_ssrf import InjectionSsrfExecutor
+from .zap_adapter import NucleiTemplateAdapter, ZapScannerAdapter
 
 TIER0_EXECUTORS = {
     "access_control": AccessControlExecutor,
     "auth_session": AuthSessionExecutor,
     "data_exposure": DataExposureExecutor,
     "injection_ssrf": InjectionSsrfExecutor,
+    "zap_adapter": ZapScannerAdapter,
+    "nuclei_adapter": NucleiTemplateAdapter,
 }
 
 __all__ = [
@@ -21,6 +24,8 @@ __all__ = [
     "DataExposureExecutor",
     "ExecutorBase",
     "InjectionSsrfExecutor",
+    "NucleiTemplateAdapter",
     "TIER0_EXECUTORS",
+    "ZapScannerAdapter",
     "make_hit",
 ]
